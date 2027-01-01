@@ -5,7 +5,7 @@
 
 The brief is checked with the Landing Loop's own parser (vendor/landing_brief.py, copied unchanged) before it is written.
 Any missing part, a part left "to confirm", or a decider who is not one named person or one role in one team, and nothing
-is written. A wait or stop call writes no brief: that is a finished discovery, not a failure. Standard library only.
+is written. The brief's decider must be the one the decision names. A wait or stop call writes no brief: that is a finished discovery, not a failure. Standard library only.
 """
 
 from __future__ import annotations
@@ -41,6 +41,11 @@ def call_of(data: dict[str, Any]) -> str:
     return call
 
 
+def same(who: str) -> str:
+    """A name with case and spacing set aside, so one decider is not read as two."""
+    return " ".join(who.split()).casefold()
+
+
 def render(data: dict[str, Any]) -> str | None:
     """The brief's text, or None when the call is to wait or stop."""
     if call_of(data) not in GO:
@@ -60,6 +65,13 @@ def render(data: dict[str, Any]) -> str | None:
         raise core.DiscoveryError(f"{', '.join(broken)} must fit on one line.")
     if not core.is_named_decider(values["decides"]):
         raise core.DiscoveryError(f'{values["decides"]!r} can\'t decide the next step. Name one named person, or one role in one team, such as "Head of Product, Quoting squad".')
+    made_by = data["decision"].get("decided_by") if isinstance(data.get("decision"), dict) else None
+    if not isinstance(made_by, str) or not made_by.strip():
+        raise core.DiscoveryError("the decision needs `decided_by`, so the landing brief can name the same decider.")
+    if same(made_by) != same(values["decides"]):
+        raise core.DiscoveryError(
+            f"the landing brief says {values['decides']!r} decides the next step, and the decision says {made_by.strip()!r} made the call. They must be the same."
+        )
     text = "\n".join([f"# {head[0]}", "", *([head[1], ""] if head[1] else []), "## Landing brief", "", *(f"- **{PARTS[k]}:** {v}" for k, v in values.items())]) + "\n"
     try:
         landing_brief.parse(text)

@@ -854,6 +854,37 @@ class SecondReview(unittest.TestCase):
         self.assertIn("Name the viewpoint, not the person.", (SKILL / "references/viewpoints.md").read_text())
 
 
+class OneDecider(unittest.TestCase):
+    """The landing brief names the same decider as the page."""
+
+    def test_a_brief_with_a_different_decider_is_refused_and_both_are_named(self):
+        d = acme()
+        d["brief"]["decides"] = "Ops lead, Support team"
+        with self.assertRaises(core.DiscoveryError) as e:
+            handoff.render(d)
+        said = str(e.exception)
+        self.assertIn("Ops lead, Support team", said)
+        self.assertIn("Head of Product, Quoting squad", said)
+        self.assertIn("must be the same", said)
+
+    def test_case_and_spacing_do_not_make_two_deciders(self):
+        d = acme()
+        d["brief"]["decides"] = "  head of product,  Quoting Squad "
+        self.assertIn("Decides the next step", handoff.render(d))
+
+    def test_the_brief_needs_the_decision_to_name_its_decider(self):
+        d = acme()
+        d["decision"].pop("decided_by")
+        with self.assertRaisesRegex(core.DiscoveryError, "decided_by"):
+            handoff.render(d)
+
+    def test_a_stop_still_writes_no_brief_whoever_is_named(self):
+        d = acme()
+        d["decision"] = {"call": "stop", "decided_by": "Head of Product, Quoting squad"}
+        d["brief"]["decides"] = "Ops lead, Support team"
+        self.assertIsNone(handoff.render(d))
+
+
 class Brevity(unittest.TestCase):
     """Short by default: the page refuses a field that runs on, and the skill's own files keep to the rule."""
 

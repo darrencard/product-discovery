@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1, 2027-01-01
+
+- The landing brief must name the same decider as the decision. `handoff.py` refuses two different names, and says both.
+- The Acme landing brief is unchanged.
+
 ## 0.1.0, 2027-01-01
 
 - First version. Seven discovery steps from a client brief to a call: fund, trial, wait or stop. Runs before step 00 of the Landing Loop.

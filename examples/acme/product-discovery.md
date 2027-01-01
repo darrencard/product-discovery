@@ -103,41 +103,41 @@ The quote log can't show that speed wins the work. Careful businesses may both q
 
 | Figure | Value | Source |
 |---|---|---|
-| headline rate same day | 42% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| headline rate later | 24.8% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| headline gap | 17.2 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| gap like for like | 13.2 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| extra headline | 86 wins | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| extra like for like | 66 wins | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| rate repeat customers same day | 50% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| count repeat customers same day | 300 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| rate repeat customers later | 35% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| count repeat customers later | 200 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| gap repeat customers | 15 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| rate new customers same day | 30% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| count new customers same day | 200 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| rate new customers later | 18% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| count new customers later | 300 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| gap new customers | 12 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.0 |
-| passed | 6 cases | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| total | 6 cases | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| target | 40% | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| pass rate | 100% | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| low end | 61% | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| high end | 100% | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
-| passes needed | 5 cases | Acme first test (illustrative); worked out by product-discovery 0.1.0 |
+| headline rate same day | 42% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| headline rate later | 24.8% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| headline gap | 17.2 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| gap like for like | 13.2 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| extra headline | 86 wins | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| extra like for like | 66 wins | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| rate repeat customers same day | 50% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| count repeat customers same day | 300 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| rate repeat customers later | 35% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| count repeat customers later | 200 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| gap repeat customers | 15 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| rate new customers same day | 30% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| count new customers same day | 200 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| rate new customers later | 18% | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| count new customers later | 300 count | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| gap new customers | 12 points | Acme quote log, June 2026 (illustrative); worked out by product-discovery 0.1.1 |
+| passed | 6 cases | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| total | 6 cases | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| target | 40% | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| pass rate | 100% | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| low end | 61% | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| high end | 100% | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
+| passes needed | 5 cases | Acme first test (illustrative); worked out by product-discovery 0.1.1 |
 | volume per month | 1,000 items a month | Acme client brief |
 | minutes saved | 30 minutes | Acme client brief |
 | check minutes | 5 minutes | assumption, nobody has checked it |
 | hourly cost | $60 an hour | Acme client brief |
 | acceptance percent | 40% | assumption, nobody has checked it |
 | ai cost per attempt | $0.027 | landing brief budget: 9,000 tokens at $0.000003 |
-| cost per attempt | $5.03 | worked out by product-discovery 0.1.0 from the inputs |
-| cost per accepted result | $12.57 | worked out by product-discovery 0.1.0 from the inputs |
-| net minutes per item | 7 minutes | worked out by product-discovery 0.1.0 from the inputs |
-| money per item | $6.97 | worked out by product-discovery 0.1.0 from the inputs |
-| hours per month | 117 hours | worked out by product-discovery 0.1.0 from the inputs |
-| money per month | $6,973 | worked out by product-discovery 0.1.0 from the inputs |
-| break even acceptance | 16.8% | worked out by product-discovery 0.1.0 from the inputs |
+| cost per attempt | $5.03 | worked out by product-discovery 0.1.1 from the inputs |
+| cost per accepted result | $12.57 | worked out by product-discovery 0.1.1 from the inputs |
+| net minutes per item | 7 minutes | worked out by product-discovery 0.1.1 from the inputs |
+| money per item | $6.97 | worked out by product-discovery 0.1.1 from the inputs |
+| hours per month | 117 hours | worked out by product-discovery 0.1.1 from the inputs |
+| money per month | $6,973 | worked out by product-discovery 0.1.1 from the inputs |
+| break even acceptance | 16.8% | worked out by product-discovery 0.1.1 from the inputs |
 
 Client brief read: sha256 37d810ae98e2.
