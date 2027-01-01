@@ -23,11 +23,11 @@
     },
     {
       "repository": "https://github.com/darrencard/product-engineering-update",
-      "commit": "3f1b69ef4ab882032037d4d64923f0ca0bb66cd8",
+      "commit": "c8d884a1f627c58d41cc3a344b94618accb548b0",
       "files": {
         "scripts/vendor/landing_brief.py": {
           "from": "skills/landing-brief/scripts/landing_brief.py",
-          "sha256": "2d13573543c74ebe1bf001b97287287474a0ec298f34709a1bbfc643be051948"
+          "sha256": "54bc5b867d5d29aa8ac2111a23a39861b965bf2f05c66a4bf048ad1c35dcb37d"
         },
         "assets/vendor/template.html": {
           "from": "skills/product-engineering-update/assets/template.html",

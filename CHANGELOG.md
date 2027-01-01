@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2, 2027-01-01
+
+- The landing brief now carries What we know, a short section after the brief: who has the problem, today's number and how it is known, and each open question with the person who checks it.
+- A fund or trial call needs `who` in the brief and an `owner` on each hint. "To confirm" is not an owner.
+- The proposal page names each hint's owner.
+- The brief's own ten lines are unchanged for Acme. The parser is the Leader Report's, v0.12.0.
+- Plainer wording in the README and the skill's instructions.
+
 ## 0.1.1, 2027-01-01
 
 - The landing brief must name the same decider as the decision. `handoff.py` refuses two different names, and says both.

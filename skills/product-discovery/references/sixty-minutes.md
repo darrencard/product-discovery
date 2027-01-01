@@ -13,14 +13,14 @@
 | 52 to 56 | Challenge it in a fresh chat. Fix one point |
 | 56 to 60 | Present and close |
 
-Two rules hold the hour together:
+Two rules keep the hour on track:
 
 - No more than 20 minutes on Open, Goal and Evidence. Proving the problem is the easy part.
 - At least 15 minutes on Build and test, Cost and Decide. That is where the answer comes from.
 
 If the brief arrives with data, start the test sooner and take the time from Goal.
 
-Keep a plain draft of the page going from step 1, with "to confirm" where nothing is agreed. Then there's always something to show. `page.py` builds the finished page at step 7.
+Keep a rough draft of the page from step 1, with "to confirm" where nothing is agreed. Then there's always something to show. The page script builds the finished page at step 7.
 
 If you're behind, cut in this order: number of test cases, the plan, safety detail, second opinions.
 

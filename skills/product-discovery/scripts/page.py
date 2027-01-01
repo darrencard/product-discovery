@@ -249,6 +249,9 @@ def check(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
             text(e, why, f"{e['text']!r}")
     for e in evidence["shows"]:
         graded(e, FACT_GRADES, f"{e['text']!r}")
+    for e in evidence["hints"]:
+        if "owner" in e and not named(e["owner"]):
+            raise core.DiscoveryError(f"the hint {e['text']!r} has an `owner` that isn't one named person, or one role in one team.")
     if not isinstance(data.get("baseline"), dict):
         raise core.DiscoveryError("the discovery needs `baseline`: today's number, its source and its grade.")
     base = data["baseline"]
@@ -405,7 +408,10 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
                 ("h3", "It shows"),
                 ("list", [f"{sentence(e['text'])} Source: {known_by(e)}" for e in d["evidence"]["shows"]]),
                 ("h3", "It only hints at"),
-                ("list", [f"{sentence(e['text'])} To check: {sentence(e['check'])}" for e in d["evidence"]["hints"]]),
+                (
+                    "list",
+                    [f"{sentence(e['text'])} To check: {sentence(e['check'])}" + (f" Owner: {sentence(e['owner'])}" if e.get("owner") else "") for e in d["evidence"]["hints"]],
+                ),
             ],
         ),
         (
