@@ -66,7 +66,7 @@ If the brief compares two groups ("fast quotes win more"), put the groups in a C
 python3 scripts/claim_check.py groups.csv --better "same day" --source "client quote log" --from 2026-06-01 --to 2026-06-30 --as-of 2026-07-20 --out run/claim.json
 ```
 
-It says whether the gap holds, shrinks or reverses when like is compared with like. It never shows cause. With few numbers, list what the client states as fact and how they could know it, then two or three public signals with link, date, who paid and limits.
+It says whether the gap holds, shrinks or reverses when like is compared with like, and whether the headline hides a gap. If the side the client called better does worse, it says the claim is backwards, first. It never shows cause. With few numbers, list what the client states as fact and how they could know it, then two or three public signals with link, date, who paid and limits.
 
 Then two columns: what the evidence shows, and what it only hints at. Then the three guesses the answer depends on: how sure, what would prove each wrong, the cheapest check.
 
@@ -127,8 +127,9 @@ Lead with the call and who made it. Then the finding that mattered most, the sto
 
 ## Limits to say out loud
 
-- It checks that numbers have a source, not that the source is right. Numbers spelled out as words aren't checked.
-- The scan for orders hidden in a brief catches the obvious ones only.
+- It checks that numbers have a source, not that the source is right.
+- The page matches a number by its value and its $ or % sign, not by what it counts. "6 weeks" passes when any figure is 6. Numbers spelled out as words, and labels such as Q3 or v2, aren't checked.
+- The scan for orders hidden in a brief catches the obvious ones only, and can flag an ordinary line. The page says a line "reads like an order", never that it is one.
 - A like-for-like check uses only the groups in the data. Something nobody recorded may explain the gap.
 
 Python 3.11 or later, standard library only. The scripts make no network calls. For a fixed 60-minute session, see [references/sixty-minutes.md](references/sixty-minutes.md).

@@ -20,6 +20,7 @@ saved until someone decides what the time is for. Standard library only.
 from __future__ import annotations
 
 import argparse
+import math
 from pathlib import Path
 from typing import Any
 
@@ -104,13 +105,18 @@ def work_out(data: dict[str, Any]) -> dict[str, Any]:
         figures[name] = core.figure(value, unit, str(source) if source else "assumption, nobody has checked it", as_of, as_of, as_of, assumption=guess)
     assumed.sort()
 
-    raw = formulas(v)
+    try:
+        raw = formulas(v)
+        # How far the monthly money moves when each input falls by 10%. The sum is linear in each one, so a rise moves it as far.
+        moves = {name: abs(formulas({**v, name: v[name] * (1 - SWING)})["money_per_month"] - raw["money_per_month"]) for name in UNITS}
+    except OverflowError:
+        raw, moves = {}, {}
+    if not raw or not all(math.isfinite(x) for x in (*raw.values(), *moves.values())):
+        raise core.DiscoveryError("the inputs are too large to work out. Check each value and its unit.")
     for name, (unit, places) in RESULTS.items():
         rests = [a for a in assumed if a in USES[name]]
         figures[name] = core.figure(core.tidy(raw[name], places), unit, f"worked out by {core.TOOL} from the inputs", as_of, as_of, as_of, assumption=bool(rests), rests_on=rests)
 
-    # How far the monthly money moves when each input falls by 10%. The sum is linear in each one, so a rise moves it as far.
-    moves = {name: abs(formulas({**v, name: v[name] * (1 - SWING)})["money_per_month"] - raw["money_per_month"]) for name in UNITS}
     top = max(moves.values())
     most = [n for n, m in moves.items() if top > 0 and m >= top - 1e-9 * max(1.0, top)]
     if raw["break_even_acceptance"] > 100:

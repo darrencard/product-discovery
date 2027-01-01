@@ -37,22 +37,23 @@ See [the proposal](examples/acme/product-discovery.md), [its HTML page](examples
 
 | Part | What it does for you |
 |---|---|
-| `claim_check.py` | Says whether a headline gap holds, shrinks or reverses inside each group |
+| `claim_check.py` | Says whether a headline gap holds, shrinks or reverses inside each group, and says first when the claim is backwards |
 | `gate.py` | Reads a small test honestly: 6 of 6 could be a true rate of 61% |
 | `economics.py` | Cost per accepted result with checking time in it, the break-even point, and the input that matters most |
-| `page.py` | The one-page proposal. Refuses a number with nothing behind it |
+| `page.py` | The one-page proposal. Refuses a number with nothing behind it, and "$40" when the only 40 is a percentage |
 | `handoff.py` | The landing brief, checked with the loop's own parser. Refuses a missing part or a decider nobody can name |
 | [questions.md](skills/product-discovery/references/questions.md) | What to ask at each step, what to listen for, and what to assume if nobody answers |
 
 ## Limits
 
 - It checks that a number has a source, not that the source is right.
+- It matches a number by its value and its $ or % sign, not by what it counts: "6 weeks" passes when any figure is 6. Numbers written as words aren't checked.
 - It compares groups. It doesn't show cause.
-- Its scan for orders hidden in a brief catches the obvious ones only.
+- Its scan for orders hidden in a brief catches the obvious ones only, and can flag an ordinary line.
 - It can read a call transcript when you ask it to. It doesn't listen in real time. Get everyone's agreement before you record.
 - Not yet run with a real client.
 
-Run the tests with `python3 -m unittest discover -s evals`.
+Run the tests with `python3 -m unittest discover -s evals`. They need Python 3.11 or later and nothing else.
 
 Version 0.1.0. Python 3.11 or later, standard library only, no network calls. MIT licence. Made by [Dacard](https://www.dacard.ai).
 

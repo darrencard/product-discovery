@@ -17,7 +17,7 @@ extend-exclude = ["skills/product-discovery/scripts/vendor"]
 select = ["E", "F", "I", "B", "UP", "SIM", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"evals/**" = ["S101", "S108", "S603"]
+"evals/**" = ["S101", "S108", "S603", "S607"]
 "examples/acme/sample.py" = ["S603"]
 # Long lines of markup and arguments read best whole.
 "skills/product-discovery/scripts/*" = ["E501"]

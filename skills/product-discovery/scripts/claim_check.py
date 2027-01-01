@@ -14,7 +14,11 @@ segment has both. --better names the condition the client says does better.
   holds     like for like, at least three quarters of the headline gap is left
   shrinks   less than that is left
   reverses  like for like, the gap points the other way
-  no gap    the headline rates are the same
+  hidden    the headline rates are the same, but like for like there is a gap
+  no gap    the headline rates are the same, and like for like too
+
+The verdict is about the gap. `claim` says which way it points: "as stated" when the side named in --better does
+better, "backwards" when it does worse, "no gap" when the headline rates are the same.
 
 It compares groups. It does not show what caused the difference. Standard library only.
 """
@@ -59,7 +63,7 @@ def read(path: Path) -> list[Row]:
                 except ValueError:
                     raise core.DiscoveryError(f"{path}, line {n}: count must be a whole number and rate a number from 0 to 100.") from None
                 out.append(Row((r["segment"] or "").strip(), (r["condition"] or "").strip(), count, rate))
-    except (OSError, UnicodeDecodeError) as e:
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
         raise core.DiscoveryError(f"cannot read {path} ({e}).") from None
     return out
 
@@ -67,6 +71,7 @@ def read(path: Path) -> list[Row]:
 def check(rows: list[Row], better: str, *, source: str, start: str, end: str, as_of: str) -> dict[str, Any]:
     if not rows:
         raise core.DiscoveryError("there are no groups to compare.")
+    source = core.sourced(source)
     cells: dict[tuple[str, str], Row] = {}
     for r in rows:
         if not r.segment or not r.condition:
@@ -94,11 +99,12 @@ def check(rows: list[Row], better: str, *, source: str, start: str, end: str, as
     extra = sum(cells[s, other].count * (cells[s, better].rate - cells[s, other].rate) for s in segments) / 100
     like = 100 * extra / totals[other]
     if abs(gap) < 1e-9:
-        verdict = "no gap"
+        verdict = "no gap" if abs(like) < 1e-9 else "hidden"
     elif like * gap < 0 and abs(like) > 1e-9:
         verdict = "reverses"
     else:
         verdict = "holds" if abs(like) >= HOLDS_AT * abs(gap) - 1e-9 else "shrinks"
+    claim = "no gap" if abs(gap) < 1e-9 else "as stated" if gap > 0 else "backwards"
 
     def fig(value: float, unit: str) -> dict[str, Any]:
         return core.figure(core.tidy(value, 1), unit, f"{source}; worked out by {core.TOOL}", start, end, as_of)
@@ -111,12 +117,36 @@ def check(rows: list[Row], better: str, *, source: str, start: str, end: str, as
         "extra_headline": fig(totals[other] * gap / 100, "wins"),
         "extra_like_for_like": fig(extra, "wins"),
     }
+
+    def add(key: str, value: float, unit: str) -> None:
+        if key in figures:
+            raise core.DiscoveryError(f"two groups would share the figure name {key!r}. Rename a segment or a condition.")
+        figures[key] = fig(value, unit)
+
     for s in segments:
         for side in sides:
-            figures[f"rate_{s}_{side}"] = fig(cells[s, side].rate, "%")
-            figures[f"count_{s}_{side}"] = fig(cells[s, side].count, "count")
-        figures[f"gap_{s}"] = fig(cells[s, better].rate - cells[s, other].rate, "points")
-    return {"tool": core.TOOL, "kind": "claim", "better": better, "other": other, "segments": segments, "verdict": verdict, "note": NOTE, "figures": figures}
+            add(f"rate_{s}_{side}", cells[s, side].rate, "%")
+            add(f"count_{s}_{side}", cells[s, side].count, "count")
+        add(f"gap_{s}", cells[s, better].rate - cells[s, other].rate, "points")
+    return {"tool": core.TOOL, "kind": "claim", "better": better, "other": other, "segments": segments, "verdict": verdict, "claim": claim, "note": NOTE, "figures": figures}
+
+
+def say(r: dict[str, Any]) -> list[str]:
+    """The result in plain lines. A claim that points the wrong way is said first, never as "holds"."""
+    f = r["figures"]
+    gap, like = f["headline_gap"]["value"], f["gap_like_for_like"]["value"]
+    if r["claim"] == "backwards":
+        first = [f"The claim is backwards: {r['better']} does worse than {r['other']}, by {core.plain(abs(gap))} points.", f"Like for like, that gap {r['verdict']}."]
+    elif r["verdict"] == "hidden":
+        first = [f"The headline gap is zero, but like for like there is a gap of {core.plain(like)} points."]
+    else:
+        first = [f"The headline gap {r['verdict'] if r['verdict'] != 'no gap' else 'is zero'}."]
+    return [
+        *first,
+        f"Headline: {core.plain(gap)} points, {core.plain(f['extra_headline']['value'])} extra wins.",
+        f"Like for like: {core.plain(like)} points, {core.plain(f['extra_like_for_like']['value'])} extra wins.",
+        NOTE,
+    ]
 
 
 def main() -> int:
@@ -133,14 +163,10 @@ def main() -> int:
     r = check(read(a.csv), a.better, source=a.source, start=a.start, end=a.end, as_of=a.as_of)
     if a.illustrative:
         r["illustrative"] = True
-    f = r["figures"]
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(core.dump(r), encoding="utf-8")
-    print(f"The headline gap {r['verdict'] if r['verdict'] != 'no gap' else 'is zero'}.")
-    print(f"Headline: {f['headline_gap']['value']} points, {f['extra_headline']['value']} extra wins.")
-    print(f"Like for like: {f['gap_like_for_like']['value']} points, {f['extra_like_for_like']['value']} extra wins.")
-    print(NOTE)
+    print("\n".join(say(r)))
     return 0
 
 

@@ -27,6 +27,7 @@ def read(passed: int, total: int, target: float, source: str, as_of: str) -> dic
         raise core.DiscoveryError(f"{passed} of {total} is not a result. Passed must be from 0 to the total, and the total above 0.")
     if not 0 < core.number(target, "target") <= 100:
         raise core.DiscoveryError(f"the target is {target}. Give a percentage above 0 and up to 100.")
+    source = core.sourced(source)
     low, high = wilson(passed, total)
     need = needed(total, target)
 

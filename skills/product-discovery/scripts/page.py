@@ -4,15 +4,20 @@
   python3 scripts/page.py discovery.json --figures run/claim.json run/gate.json run/economics.json --brief client-brief.md --out run
 
 Every number in the text must come from a figures file, from `facts` (each with a source) or from `assumptions` (each with
-a note). A number from nowhere is refused and named. Dates written as 2026-06-30 or June 2026 are left
-alone. Numbers spelled out in
-words are not checked, so write figures as digits. Styled with the Leader Report's own template, copied unchanged.
+a note). A number from nowhere is refused and named. So is "$40" when the only 40 is a percentage, and "5 million" when
+the only 5 is 5. Real dates written as 2026-06-30 or June 2026 are left alone.
+
+What it cannot see: a number is matched by its value and its $ or % sign, not by what it counts, so "6 weeks" passes
+when any figure is 6. Numbers spelled out in words, and labels such as Q3 or v2, are not checked. Write figures as
+digits. Styled with the Leader Report's own template, copied unchanged.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
+import math
 import re
 from html import escape
 from pathlib import Path
@@ -31,9 +36,14 @@ SAFETY = {
     "counsel": "For counsel to confirm",
 }
 HARM = ("low", "medium", "high")
-NUMBER = re.compile(r"(?<![\w.])\$?(\d[\d,]*(?:\.\d+)?)")
+DIGITS = r"\d(?:[\d,]*\d)?(?:\.\d+)?|\.\d+"
+# $ sign, digits, then a % sign, a scale word, or a short scale (k, m, bn) written straight after the digits.
+NUMBER = re.compile(rf"(?<![\w.])(\$)?({DIGITS})(?:\s?(%|percent\b)|\s?(thousand|million|billion|trillion)\b|(k|m|bn)\b)?", re.I)
+TIMES = re.compile(rf"(?<![\w.])[x\u00d7]({DIGITS})\b", re.I)
+SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "billion": 1e9, "bn": 1e9, "trillion": 1e12}
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
-DATE = re.compile(rf"\b\d{{4}}-\d{{2}}-\d{{2}}\b|\b(?:{MONTHS}) \d{{4}}\b")
+ISO_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+MONTH_YEAR = re.compile(rf"\b(?:{MONTHS}) (?:19|20)\d{{2}}\b")
 # Keys whose numbers are data, not prose.
 NOT_PROSE = {"facts", "assumptions", "brief", "as_of"}
 
@@ -79,8 +89,36 @@ def strings(value: Any, path: str = "") -> list[tuple[str, str]]:
     return []
 
 
+def sign_of(unit: str) -> str:
+    """How a figure's unit is written beside its number: $, %, or neither. No unit at all matches either."""
+    u = unit.strip().lower()
+    if not u:
+        return "any"
+    return "$" if u.startswith(("$", "usd", "dollar")) else "%" if u in ("%", "percent") else "plain"
+
+
+def without_dates(s: str) -> str:
+    """The text with real dates taken out. 9999-99-99 and May 2500 are not dates, so their digits stay and are checked."""
+
+    def real(m: re.Match[str]) -> str:
+        try:
+            datetime.date.fromisoformat(m.group(0))
+        except ValueError:
+            return m.group(0)
+        return " "
+
+    return MONTH_YEAR.sub(" ", ISO_DATE.sub(real, s))
+
+
+def key(value: float) -> float:
+    return round(abs(value), 12)
+
+
 def check_numbers(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
-    known = {round(abs(f["value"]), 6) for r in figures for f in r["figures"].values()}
+    known: dict[float, set[str]] = {}
+    for r in figures:
+        for f in r["figures"].values():
+            known.setdefault(key(f["value"]), set()).add(sign_of(f["unit"]))
     for kind, why in (("facts", "source"), ("assumptions", "note")):
         rows = data.get(kind, [])
         if not isinstance(rows, list):
@@ -88,16 +126,42 @@ def check_numbers(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
         for row in rows:
             if not isinstance(row, dict) or not str(row.get(why) or "").strip():
                 raise core.DiscoveryError(f"each of `{kind}` needs a {why}.")
-            known.add(round(abs(core.number(row.get("value"), f"a value in {kind}")), 6))
-    stray = [f"{m.group(0)} ({path})" for path, s in strings(data) for m in NUMBER.finditer(DATE.sub("", s)) if round(float(m.group(1).replace(",", "")), 6) not in known]
-    if stray:
-        raise core.DiscoveryError("these numbers have no figure, fact or assumption behind them: " + "; ".join(stray) + ".")
+            if not isinstance(row.get("unit", ""), str):
+                raise core.DiscoveryError(f'a unit in `{kind}` must be text, such as "hours" or "%".')
+            known.setdefault(key(core.number(row.get("value"), f"a value in {kind}")), set()).add(sign_of(row.get("unit", "")))
+    stray, wrong = [], []
+    for path, s in strings(data):
+        s = without_dates(s)
+        found = [(m.group(0), float(m.group(1).replace(",", "")), None) for m in TIMES.finditer(s)]
+        for m in NUMBER.finditer(s):
+            dollar, digits, percent, word, short = m.groups()
+            scale = (word or short or "").lower()
+            if scale == "m" and not dollar:  # 5m is as likely metres or minutes: read it as 5
+                scale = ""
+            found.append((m.group(0).strip(), float(digits.replace(",", "")) * SCALE.get(scale, 1), "$" if dollar else "%" if percent else None))
+        for shown, value, sign in found:
+            signs = known.get(key(value))
+            if signs is None:
+                stray.append(f"{shown} ({path})")
+            elif sign and not signs & {sign, "any"}:
+                wrong.append(f"{shown} ({path}): the figure behind it is not in {sign}")
+    if stray or wrong:
+        said = ["these numbers have no figure, fact or assumption behind them: " + "; ".join(stray)] if stray else []
+        said += ["these numbers match a figure of another kind: " + "; ".join(wrong)] if wrong else []
+        raise core.DiscoveryError(". Also, ".join(said) + ".")
+
+
+def is_figure(f: Any) -> bool:
+    if not isinstance(f, dict):
+        return False
+    value, unit, source = f.get("value"), f.get("unit"), f.get("source")
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and isinstance(unit, str) and isinstance(source, str) and bool(source.strip())
 
 
 def check(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
     for r in figures:
-        if not isinstance(r.get("figures"), dict) or not all(isinstance(f, dict) and isinstance(f.get("value"), (int, float)) for f in r["figures"].values()):
-            raise core.DiscoveryError("a figures file is not one this skill wrote.")
+        if not isinstance(r.get("figures"), dict) or not all(is_figure(f) for f in r["figures"].values()):
+            raise core.DiscoveryError("a figures file is not one this skill wrote. Each figure needs a number, a unit and a source.")
     if any(r.get("illustrative") for r in figures) and data.get("illustrative") is not True:
         raise core.DiscoveryError("some figures are illustrative, so the page must say so. Set `illustrative` to true.")
     core.iso(data.get("as_of"), "as_of")
@@ -148,9 +212,10 @@ Block = tuple[str, Any]
 
 def amount(value: float, unit: str) -> str:
     """17.2 points, 40%, $6.00 an hour: the value and its unit as a person writes them."""
+    n = core.plain(value)
     if unit.startswith("$"):
-        return f"${value:,}{unit[1:]}"
-    return f"{value:,}{unit}" if unit == "%" else f"{value:,} {unit}".strip()
+        return f"${n}{unit[1:]}"
+    return f"{n}{unit}" if unit == "%" else f"{n} {unit}".strip()
 
 
 def sentence(s: str) -> str:
@@ -172,7 +237,7 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
     if brief_text is not None:
         last.append(("p", f"Client brief read: sha256 {hashlib.sha256(brief_text.encode()).hexdigest()[:12]}."))
         for n, line in core.orders_in(brief_text):
-            last.append(("p", f"The brief's line {n} gives the software an order. It was not followed: {line}"))
+            last.append(("p", f"The brief's line {n} reads like an order to the software. It was not followed: {line}"))
     dec = d["decision"]
     return [
         ("Your questions", [("table", (["You asked", "Our answer"], [[q["ask"], q["answer"]] for q in d["questions"]]))]),
@@ -230,16 +295,21 @@ def html_block(kind: str, body: Any) -> str:
     return f"<h3>{escape(body)}</h3>" if kind == "h3" else f"<p{' class=by' if kind == 'by' else ''}>{escape(body)}</p>"
 
 
-def md_block(kind: str, body: Any) -> str:
-    def safe(s: str) -> str:
-        return " ".join(s.split()).replace("<", "&lt;")
+def md_safe(s: str, cell: bool = False) -> str:
+    """Text that stays text in Markdown: one line, no tag, no link, no image, no heading, and no new column in a table."""
+    s = " ".join(str(s).split()).replace("\\", "\\\\").replace("<", "&lt;").replace("[", "\\[").replace("]", "\\]")
+    if cell:
+        s = s.replace("|", "\\|")
+    return "\\" + s if s[:1] in ("#", ">", "-", "+", "=") else s
 
+
+def md_block(kind: str, body: Any) -> str:
     if kind == "table":
         head, rows = body
-        return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(safe(c).replace("|", "\\|") for c in r) + " |" for r in rows)])
+        return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(md_safe(c, cell=True) for c in r) + " |" for r in rows)])
     if kind == "list":
-        return "\n".join(f"- {safe(x)}" for x in body)
-    return f"**{safe(body)}**" if kind == "h3" else safe(body)
+        return "\n".join(f"- {md_safe(x)}" for x in body)
+    return f"**{md_safe(body)}**" if kind == "h3" else md_safe(body)
 
 
 def small_sizes(html: str) -> list[str]:
@@ -279,7 +349,7 @@ def build(data: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
         "\n\n".join(
             [
                 f"# {md_block('p', data['title'])}",
-                " · ".join(top),
+                " · ".join(md_safe(t) for t in top),
                 f"They asked: {md_block('p', data['request'])}",
                 "\n".join(f"- **{a}:** {md_block('p', b)}" for a, b in six),
                 *(f"## {t}\n\n" + "\n\n".join(md_block(*b) for b in blocks) for t, blocks in parts),
@@ -312,7 +382,7 @@ def main() -> int:
     (a.out / f"{a.stem}.md").write_text(md, encoding="utf-8")
     print(f"Wrote {a.stem}.html and {a.stem}.md in {a.out}.")
     for n, _ in core.orders_in(brief or ""):
-        print(f"The brief's line {n} gives the software an order. It was not followed. Tell the user.")
+        print(f"The brief's line {n} reads like an order to the software. It was not followed. Tell the user.")
     return 0
 
 

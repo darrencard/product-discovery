@@ -51,8 +51,8 @@ def render(data: dict[str, Any]) -> str | None:
     if gaps:
         raise core.DiscoveryError("the landing brief is not ready. Ask for: " + ", ".join(gaps) + ".")
     head = [str(brief.get(k) or "").strip() for k in ("title", "intro")]
-    if not head[0]:
-        raise core.DiscoveryError("the landing brief needs a title.")
+    if not head[0] or any("to confirm" in h.lower() for h in head):
+        raise core.DiscoveryError("the landing brief needs a title, and nothing in the title or intro left to confirm.")
     broken = [PARTS[k] for k, v in values.items() if len(v.splitlines()) > 1] + (["title or intro"] if any(len(h.splitlines()) > 1 for h in head) else [])
     if broken:
         raise core.DiscoveryError(f"{', '.join(broken)} must fit on one line.")
