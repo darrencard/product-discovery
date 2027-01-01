@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "vendor"))
 
 from declog import is_named_decider  # noqa: E402, F401  (re-exported: decision-record's own rule)
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 TOOL = f"product-discovery {VERSION}"
 CALLS = ("fund", "trial", "wait", "stop")
 

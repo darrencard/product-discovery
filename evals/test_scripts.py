@@ -5,6 +5,7 @@ import csv
 import functools
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -792,7 +793,7 @@ class SecondReview(unittest.TestCase):
 
     def test_the_owner_printed_is_the_owner_not_the_decider(self):
         _, m = self.build(lambda d: d["decision"].update(owner_after="Ops lead, Support team"))
-        self.assertIn("Head of Product, Quoting squad made the call: trial. After the pilot, Ops lead, Support team owns it.", m)
+        self.assertIn("**Trial.** Head of Product, Quoting squad made the call. After the pilot, Ops lead, Support team owns it.", m)
 
     def test_a_placeholder_is_not_an_owner_or_a_decider(self):
         for who in ("To confirm", "Nobody yet", "TBC", True, 7):
@@ -852,6 +853,126 @@ class SecondReview(unittest.TestCase):
 
     def test_viewpoints_name_the_view_not_the_person(self):
         self.assertIn("Name the viewpoint, not the person.", (SKILL / "references/viewpoints.md").read_text())
+
+
+class OneDecider(unittest.TestCase):
+    """The landing brief names the same decider as the page."""
+
+    def test_a_brief_with_a_different_decider_is_refused_and_both_are_named(self):
+        d = acme()
+        d["brief"]["decides"] = "Ops lead, Support team"
+        with self.assertRaises(core.DiscoveryError) as e:
+            handoff.render(d)
+        said = str(e.exception)
+        self.assertIn("Ops lead, Support team", said)
+        self.assertIn("Head of Product, Quoting squad", said)
+        self.assertIn("must be the same", said)
+
+    def test_case_and_spacing_do_not_make_two_deciders(self):
+        d = acme()
+        d["brief"]["decides"] = "  head of product,  Quoting Squad "
+        self.assertIn("Decides the next step", handoff.render(d))
+
+    def test_the_brief_needs_the_decision_to_name_its_decider(self):
+        d = acme()
+        d["decision"].pop("decided_by")
+        with self.assertRaisesRegex(core.DiscoveryError, "decided_by"):
+            handoff.render(d)
+
+    def test_a_stop_still_writes_no_brief_whoever_is_named(self):
+        d = acme()
+        d["decision"] = {"call": "stop", "decided_by": "Head of Product, Quoting squad"}
+        d["brief"]["decides"] = "Ops lead, Support team"
+        self.assertIsNone(handoff.render(d))
+
+
+class Design(unittest.TestCase):
+    """The call first, three figures, plain labels, dates a person reads, and tables that fit a phone."""
+
+    def build(self, change=lambda d: None, figures=None):
+        d = acme()
+        change(d)
+        return page.build(d, acme_figures() if figures is None else figures)
+
+    def test_the_call_the_decider_and_the_owner_lead_the_page(self):
+        h, m = self.build()
+        top = h.split("<h1>")[0]
+        self.assertIn('<p class="call"><b>Trial</b>', top)
+        self.assertIn("Head of Product, Quoting squad made the call.", top)
+        self.assertIn("After the pilot, Product manager, Quoting squad owns it.", top)
+        self.assertLess(m.index("**Trial.** Head of Product, Quoting squad made the call."), m.index("They asked:"))
+        self.assertEqual(h.count("made the call"), 1)
+
+    def test_a_stop_leads_with_stop_and_names_no_owner(self):
+        def stop(d):
+            d["decision"] = {"call": "stop", "decided_by": "Head of Product, Quoting squad"}
+            d["options"][1]["chosen"] = False
+            d["options"][2]["chosen"] = True
+
+        h, _ = self.build(stop)
+        self.assertIn('<p class="call"><b>Stop</b>', h)
+        self.assertNotIn("After the pilot", h)
+
+    def test_three_figures_are_drawn_from_the_scripts_numbers(self):
+        h, m = self.build()
+        self.assertEqual(h.count('<figure class="fig"'), 3)
+        for said in ("17.2 points overall, 13.2 points like for like", "6 of 6 passed. The true rate could be 61% to 100%", "Breaks even at 16.8% accepted. The plan assumes 40%"):
+            self.assertIn(said, h)
+            self.assertIn(said, m)
+        self.assertEqual(h.count('role="img"'), 3)
+        self.assertNotIn("<figure", m)
+
+    def test_each_figure_is_left_out_when_its_numbers_are(self):
+        kinds = {r["kind"]: r for r in acme_figures()}
+        self.assertEqual(set(page.drawn(list(kinds.values()))), {"claim", "gate", "cost"})
+        self.assertEqual(set(page.drawn([kinds["gate"], kinds["economics"]])), {"gate", "cost"})
+        self.assertEqual(set(page.drawn([kinds["claim"]])), {"claim"})
+        self.assertEqual(page.drawn([]), {})
+        part = copy.deepcopy(kinds["gate"])
+        del part["figures"]["low_end"]
+        self.assertEqual(page.drawn([part]), {})
+
+    def test_a_figure_draws_only_numbers_the_scripts_worked_out(self):
+        h, _ = self.build()
+        figs = re.findall(r'<figure class="fig".*?</figure>', h, flags=re.S)
+        self.assertEqual(len(figs), 3)
+        for fig in figs:
+            for n in re.findall(r"\d[\d.,]*", re.sub(r"<[^>]+>", " ", fig)):
+                self.assertIn(float(n.rstrip(".,").replace(",", "")), {17.2, 13.2, 6.0, 61.0, 100.0, 16.8, 40.0}, fig)
+
+    def test_the_status_colours_are_not_used_for_a_figure(self):
+        h, _ = self.build()
+        own = h.split("</style>")[0].split(".call{")[1]
+        self.assertNotRegex(own, r"landed|stalled|watch|#[0-9a-fA-F]{3,6}")
+        for fig in re.findall(r'<figure class="fig".*?</figure>', h, flags=re.S):
+            self.assertNotRegex(fig, r"landed|stalled|watch|#[0-9a-fA-F]{3,6}")
+
+    def test_dates_read_as_a_person_writes_them_on_the_page(self):
+        h, m = self.build()
+        for text in (h.split("<main>")[1], m):
+            self.assertIn("15 Nov 2026", text)
+            self.assertIn("20 Jul 2026", text)
+            self.assertNotRegex(text.split("Where each figure comes from")[0], r"\b2026-\d\d-\d\d\b")
+        self.assertEqual(page.readable("Ends 2026-11-15, not 2026-02-30."), "Ends 15 Nov 2026, not 2026-02-30.")
+
+    def test_an_assumed_input_has_a_plain_label(self):
+        h, _ = self.build()
+        self.assertIn("A person checks each result for 5 minutes", h)
+        self.assertIn("People accept 40% of results", h)
+        self.assertNotIn("Acceptance percent", h.split("Where each figure comes from")[0])
+        self.assertNotIn("Check minutes", h.split("Where each figure comes from")[0])
+
+    def test_a_two_column_table_drops_its_labels_on_a_phone(self):
+        h, _ = self.build()
+        self.assertIn('<table class="two">', h)
+        self.assertEqual(h.count('<table class="two">'), 2)
+        css = h.split("</style>")[0]
+        self.assertIn(".two td::before{content:none}", css)
+        self.assertIn(".two td:first-child{color:var(--t1)", css)
+
+    def test_no_text_is_under_12px_with_the_new_parts(self):
+        h, _ = self.build()
+        self.assertEqual(page.small_sizes(h), [])
 
 
 class Brevity(unittest.TestCase):

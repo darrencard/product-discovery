@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1, 2027-01-01
+
+- The landing brief must name the same decider as the decision. `handoff.py` refuses two different names, and says both.
+- The proposal page leads with the call, who made it and who owns it after the pilot.
+- Three small figures, drawn only from the scripts' numbers: the gap before and after like for like, the test's range against its target, and break-even against the plan. Each is left out when its numbers are.
+- Dates print as a person writes them (15 Nov 2026). Assumed inputs print as plain sentences.
+- On a phone, a two-column table drops its repeated column labels.
+- The Acme landing brief is unchanged.
+
 ## 0.1.0, 2027-01-01
 
 - First version. Seven discovery steps from a client brief to a call: fund, trial, wait or stop. Runs before step 00 of the Landing Loop.

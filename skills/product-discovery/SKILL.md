@@ -4,7 +4,7 @@ description: Takes a client brief or product request through seven discovery ste
 license: MIT. See LICENSE in the repository root.
 metadata:
   author: Dacard
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Product discovery
@@ -160,7 +160,7 @@ For a fund or trial call, write the landing brief:
 python3 scripts/handoff.py discovery.json --out briefs/<project>.md
 ```
 
-It lists every part still missing. Ask the user for each. For wait or stop, it writes none.
+It lists every part still missing. Ask the user for each. The brief's decider must be the person who made the call. For wait or stop, it writes none.
 
 ## Second opinions
 
