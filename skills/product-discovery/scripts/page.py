@@ -69,7 +69,12 @@ ul{padding-left:20px;margin:0}.top{display:flex;flex-wrap:wrap;gap:8px 20px;alig
 .six dt{font:400 12px/18px var(--mono);color:var(--t3)}.six dd{margin:4px 0 0;color:var(--t1)}
 .by{color:var(--brass)}td,th{white-space:normal;font-size:14px;padding:12px 16px 12px 0}table{font-size:14px}
 .src{color:var(--t3);font-size:13px}details summary{cursor:pointer;color:var(--t2)}td{overflow-wrap:anywhere}
-@media(max-width:640px){thead{display:none}tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:3px 0}td::before{content:attr(data-l) ": ";color:var(--t3)}}
+.call{margin:16px 0 0;color:var(--t2)}.call b{font:600 22px/28px var(--display);color:var(--brass);margin-right:12px}
+.fig{margin:0 0 20px;max-width:640px}table+.fig{margin-top:20px}.fig figcaption{color:var(--t2);font-size:14px;margin-top:8px}
+.fr{display:grid;grid-template-columns:120px 1fr 110px;gap:12px;align-items:center;padding:4px 0;font-size:14px;color:var(--t2)}
+.ft{position:relative;height:12px;background:var(--line);border-radius:2px}.ft i{position:absolute;top:0;bottom:0;background:var(--t2);border-radius:2px}
+.ft b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--brass)}.fv{color:var(--t1);text-align:right}
+@media(max-width:640px){.fr{grid-template-columns:88px 1fr 96px;gap:8px}.two td::before{content:none}.two td:first-child{color:var(--t1);font-weight:500}thead{display:none}tr{display:block;padding:10px 0;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:3px 0}td::before{content:attr(data-l) ": ";color:var(--t3)}}
 """
 
 
@@ -287,6 +292,81 @@ def amount(value: float, unit: str) -> str:
     return f"{n}{unit}" if unit == "%" else f"{n} {unit}".strip()
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# How an assumed input reads on the page. Anything else keeps its own name.
+PLAIN = {
+    "volume_per_month": "The work comes up {v}",
+    "minutes_saved": "Each accepted result saves {v}",
+    "check_minutes": "A person checks each result for {v}",
+    "hourly_cost": "An hour of this work costs {v}",
+    "acceptance_percent": "People accept {v} of results",
+    "ai_cost_per_attempt": "Each attempt costs {v} in AI",
+}
+
+
+def readable(s: str) -> str:
+    """2026-11-15 as 15 Nov 2026. A date that isn't real is left as written."""
+
+    def say(m: re.Match[str]) -> str:
+        try:
+            d = datetime.date.fromisoformat(m.group(0))
+        except ValueError:
+            return m.group(0)
+        return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
+    return ISO_DATE.sub(say, s)
+
+
+def dated(body: Any) -> Any:
+    """Every date in a block, as a person writes it."""
+    if isinstance(body, str):
+        return readable(body)
+    if isinstance(body, (list, tuple)):
+        return type(body)(dated(x) for x in body)
+    return body
+
+
+def plain_label(name: str, f: dict[str, Any]) -> str:
+    v = amount(f["value"], f["unit"])
+    return PLAIN[name].format(v=v) if name in PLAIN else f"{name.replace('_', ' ').capitalize()}: {v}"
+
+
+def share(value: float, of: float) -> str:
+    """A width or a position on a bar, as a percent between 0 and 100."""
+    return f"{max(0.0, min(100.0, 100 * value / of)):g}%"
+
+
+def figure_of(figures: list[dict[str, Any]], kind: str, *names: str) -> list[float] | None:
+    """The named numbers from the one file of this kind, or None when any is missing."""
+    for r in figures:
+        if r.get("kind") == kind and all(n in r["figures"] for n in names):
+            return [r["figures"][n]["value"] for n in names]
+    return None
+
+
+def drawn(figures: list[dict[str, Any]]) -> dict[str, Block]:
+    """Up to three small figures, each drawn only from numbers the scripts worked out."""
+    out: dict[str, Block] = {}
+    gap = figure_of(figures, "claim", "headline_gap", "gap_like_for_like")
+    if gap and gap[0] > 0 and gap[1] > 0:
+        top = max(gap)
+        rows = [("Overall", share(gap[0], top), None, f"{core.plain(gap[0])} points"), ("Like for like", share(gap[1], top), None, f"{core.plain(gap[1])} points")]
+        out["claim"] = ("fig", (f"The gap is {core.plain(gap[0])} points overall, {core.plain(gap[1])} points like for like.", rows, None))
+    test = figure_of(figures, "gate", "passed", "total", "low_end", "high_end", "target")
+    if test:
+        passed, total, low, high, target = test
+        rows = [("True rate", (share(low, 100), share(high - low, 100)), share(target, 100), f"{core.plain(low)}% to {core.plain(high)}%")]
+        said = (
+            f"{core.plain(passed)} of {core.plain(total)} passed. The true rate could be {core.plain(low)}% to {core.plain(high)}%. The line is the target, {core.plain(target)}%."
+        )
+        out["gate"] = ("fig", (said, rows, None))
+    cost = figure_of(figures, "economics", "break_even_acceptance", "acceptance_percent")
+    if cost and 0 < cost[0] <= 100 and 0 < cost[1] <= 100:
+        rows = [("Breaks even", share(cost[0], 100), None, f"{core.plain(cost[0])}%"), ("The plan assumes", share(cost[1], 100), None, f"{core.plain(cost[1])}%")]
+        out["cost"] = ("fig", (f"Breaks even at {core.plain(cost[0])}% accepted. The plan assumes {core.plain(cost[1])}%.", rows, None))
+    return out
+
+
 def known_by(row: dict[str, Any]) -> str:
     """Acme quote log, June 2026 (measured)."""
     return f"{row['source'].rstrip().rstrip('.')} ({row['grade']})."
@@ -299,9 +379,8 @@ def sentence(s: str) -> str:
 def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str | None) -> list[tuple[str, list[Block]]]:
     """The page's content once, for both the HTML and the Markdown."""
     guesses: list[Block] = []
-    assumed = [
-        f"{k.replace('_', ' ').capitalize()}: {amount(f['value'], f['unit'])}" for r in figures for k, f in r["figures"].items() if f.get("assumption") and not f.get("rests_on")
-    ]
+    assumed = [plain_label(k, f) for r in figures for k, f in r["figures"].items() if f.get("assumption") and not f.get("rests_on")]
+    figs = drawn(figures)
     assumed += [f"{amount(a['value'], a.get('unit', ''))}: {a['note']} ({a['grade']})" for a in d.get("assumptions", [])]
     if assumed:
         guesses = [("h3", "Assumed, not checked"), ("list", assumed)]
@@ -312,18 +391,17 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
         last.append(("p", f"Client brief read: sha256 {hashlib.sha256(brief_text.encode()).hexdigest()[:12]}."))
         for n, line in core.orders_in(brief_text):
             last.append(("p", f"The brief's line {n} reads like an order to the software. It was not followed: {line}"))
-    dec = d["decision"]
     base = d["baseline"]
     today: list[Block] = [("p", f"{sentence(base['text'])} Source: {known_by(base)}")]
     if "workflow" in d:
         today.append(("table", (list(WORKFLOW.values()), [[step[k] for k in WORKFLOW] for step in d["workflow"]])))
-    owner = f" After the pilot, {dec['owner_after']} owns it." if dec["call"] in handoff.GO else ""
-    return [
+    parts: list[tuple[str, list[Block]]] = [
         ("Your questions", [("table", (["You asked", "Our answer"], [[q["ask"], q["answer"]] for q in d["questions"]]))]),
         ("Where it starts", today),
         (
             "What the evidence says",
             [
+                *([figs["claim"]] if "claim" in figs else []),
                 ("h3", "It shows"),
                 ("list", [f"{sentence(e['text'])} Source: {known_by(e)}" for e in d["evidence"]["shows"]]),
                 ("h3", "It only hints at"),
@@ -350,26 +428,44 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
                         ],
                     ),
                 ),
-                ("by", f"{dec['decided_by']} made the call: {dec['call']}.{owner}"),
             ],
         ),
         ("How it stays safe", [("table", (["Guard", "What it means here"], [[label, d["safety"][k]] for k, label in SAFETY.items()]))]),
         (
             "The first test",
-            [("table", (["Case", "Right answer", "First run", "After the fix"], [[c["case"], c["expected"], c["first"], c["after"]] for c in d["tests"]])), ("p", d["test_note"])],
+            [
+                ("table", (["Case", "Right answer", "First run", "After the fix"], [[c["case"], c["expected"], c["first"], c["after"]] for c in d["tests"]])),
+                *([figs["gate"]] if "gate" in figs else []),
+                ("p", d["test_note"]),
+            ],
         ),
-        ("What it costs and returns", [("p", d["cost_note"]), *([("p", d["model_note"])] if d.get("model_note") else []), *guesses]),
+        ("What it costs and returns", [("p", d["cost_note"]), *([figs["cost"]] if "cost" in figs else []), *([("p", d["model_note"])] if d.get("model_note") else []), *guesses]),
         ("The plan", [("table", (["When", "What happens", "Decision"], [[p["when"], p["what"], p["decision"]] for p in d["plan"]]))]),
         ("Best case against", [("p", d["against"])]),
-        ("Where each figure comes from", last),
     ]
+    return [*((title, [dated(b) for b in blocks]) for title, blocks in parts), ("Where each figure comes from", last)]
 
 
 def html_block(kind: str, body: Any) -> str:
+    if kind == "fig":
+        said, rows, _ = body
+        bars = ""
+        for label, bar, mark, value in rows:
+            left, width = bar if isinstance(bar, tuple) else ("0%", bar)
+            line = f'<b style="left:{mark}"></b>' if mark else ""
+            bars += (
+                f'<div class="fr"><span>{escape(label)}</span><span class="ft"><i style="left:{left};width:{width}"></i>{line}</span><span class="fv">{escape(value)}</span></div>'
+            )
+        return f'<figure class="fig" role="img" aria-label="{escape(said)}">{bars}<figcaption>{escape(said)}</figcaption></figure>'
     if kind == "table":
         head, rows = body
         cells = "".join("<tr>" + "".join(f'<td data-l="{escape(h)}">{escape(c)}</td>' for h, c in zip(head, r, strict=True)) + "</tr>" for r in rows)
-        return "<table><thead><tr>" + "".join(f"<th>{escape(h)}</th>" for h in head) + f"</tr></thead><tbody>{cells}</tbody></table>"
+        return (
+            ('<table class="two">' if len(head) == 2 else "<table>")
+            + "<thead><tr>"
+            + "".join(f"<th>{escape(h)}</th>" for h in head)
+            + f"</tr></thead><tbody>{cells}</tbody></table>"
+        )
     if kind == "list":
         return "<ul>" + "".join(f"<li>{escape(x)}</li>" for x in body) + "</ul>"
     return f"<h3>{escape(body)}</h3>" if kind == "h3" else f"<p{' class=by' if kind == 'by' else ''}>{escape(body)}</p>"
@@ -384,6 +480,8 @@ def md_safe(s: str, cell: bool = False) -> str:
 
 
 def md_block(kind: str, body: Any) -> str:
+    if kind == "fig":
+        return md_safe(body[0])
     if kind == "table":
         head, rows = body
         return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(md_safe(c, cell=True) for c in r) + " |" for r in rows)])
@@ -406,13 +504,16 @@ def stylesheet() -> str:
 def build(data: dict[str, Any], figures: list[dict[str, Any]], brief_text: str | None = None) -> tuple[str, str]:
     check(data, figures)
     tag = ["Illustrative: invented client and figures"] if data.get("illustrative") is True else []
-    top = ["Product discovery", f"For {data['client']}", data["as_of"], *tag]
-    six = [(label, data["recommendation"][k]) for k, label in SIX.items()]
+    top = ["Product discovery", f"For {data['client']}", readable(data["as_of"]), *tag]
+    six = [(label, readable(data["recommendation"][k])) for k, label in SIX.items()]
+    dec = data["decision"]
+    called = f"{dec['decided_by']} made the call." + (f" After the pilot, {dec['owner_after']} owns it." if dec["call"] in handoff.GO else "")
     parts = sections(data, figures, brief_text)
     body = [
         '<div class="top">' + "".join(f"<span>{escape(t)}</span>" for t in top) + "</div>",
-        f"<h1>{escape(data['title'])}</h1>",
-        f"<p>They asked: {escape(data['request'])}</p>",
+        f'<p class="call"><b>{escape(dec["call"].capitalize())}</b> {escape(called)}</p>',
+        f"<h1>{escape(readable(data['title']))}</h1>",
+        f"<p>They asked: {escape(readable(data['request']))}</p>",
         '<section><dl class="six">' + "".join(f"<div><dt>{a}</dt><dd>{escape(b)}</dd></div>" for a, b in six) + "</dl></section>",
     ]
     for n, (title, blocks) in enumerate(parts):
@@ -428,9 +529,10 @@ def build(data: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
     md = (
         "\n\n".join(
             [
-                f"# {md_block('p', data['title'])}",
+                f"# {md_block('p', readable(data['title']))}",
                 " · ".join(md_safe(t) for t in top),
-                f"They asked: {md_block('p', data['request'])}",
+                f"**{dec['call'].capitalize()}.** {md_safe(called)}",
+                f"They asked: {md_block('p', readable(data['request']))}",
                 "\n".join(f"- **{a}:** {md_block('p', b)}" for a, b in six),
                 *(f"## {t}\n\n" + "\n\n".join(md_block(*b) for b in blocks) for t, blocks in parts),
             ]
