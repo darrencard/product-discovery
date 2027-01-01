@@ -4,8 +4,9 @@
   python3 scripts/handoff.py discovery.json --out briefs/quote-drafting.md
 
 The brief is checked with the Landing Loop's own parser (vendor/landing_brief.py, copied unchanged) before it is written.
-Any missing part, a part left "to confirm", or a decider who is not one named person or one role in one team, and nothing
-is written. The brief's decider must be the one the decision names. A wait or stop call writes no brief: that is a finished discovery, not a failure. Standard library only.
+After the brief comes "What we know": who has the problem, today's number and how it is known, and each hint still
+to check, with its owner. Any missing part, a part left "to confirm", or a decider or owner who is not one named person
+or one role in one team, and nothing is written. The brief's decider must be the one the decision names. A wait or stop call writes no brief: that is a finished discovery, not a failure. Standard library only.
 """
 
 from __future__ import annotations
@@ -73,11 +74,41 @@ def render(data: dict[str, Any]) -> str | None:
             f"the landing brief says {values['decides']!r} decides the next step, and the decision says {made_by.strip()!r} made the call. They must be the same."
         )
     text = "\n".join([f"# {head[0]}", "", *([head[1], ""] if head[1] else []), "## Landing brief", "", *(f"- **{PARTS[k]}:** {v}" for k, v in values.items())]) + "\n"
+    text += "\n## What we know\n\n" + "\n".join(f"- **{k}:** {v}" for k, v in what_we_know(data)) + "\n"
     try:
         landing_brief.parse(text)
     except landing_brief.BriefError as e:
         raise core.DiscoveryError(str(e)) from None
     return text
+
+
+def one_line(s: str, what: str) -> str:
+    s = s.strip()
+    if not s or "to confirm" in s.lower() or len(s.splitlines()) > 1:
+        raise core.DiscoveryError(f"{what} must be one line, with nothing left to confirm.")
+    return s
+
+
+def what_we_know(data: dict[str, Any]) -> list[tuple[str, str]]:
+    """Who, the baseline as evidence, and each hint as an open question with its owner."""
+    who = data["brief"].get("who")
+    if not isinstance(who, str) or not who.strip():
+        raise core.DiscoveryError("the landing brief needs `who` in the brief: the people who have the problem. Ask for it.")
+    base = data.get("baseline") if isinstance(data.get("baseline"), dict) else {}
+    if not all(isinstance(base.get(k), str) and base[k].strip() for k in ("text", "source", "grade")):
+        raise core.DiscoveryError("the landing brief needs the `baseline`: today's number, its source and its grade.")
+    rows = [
+        ("Who", one_line(who, "Who")),
+        ("Evidence", one_line(f"{base['text'].strip().rstrip('.')}. Source: {base['source'].strip().rstrip('.')} ({base['grade']})", "The evidence")),
+    ]
+    hints = data.get("evidence", {}).get("hints", []) if isinstance(data.get("evidence"), dict) else []
+    for h in hints:
+        owner = h.get("owner") if isinstance(h, dict) else None
+        if not isinstance(owner, str) or not core.is_named_decider(owner) or any(w in owner.lower() for w in ("to confirm", "tbc", "tbd", "nobody", "no one", "unknown")):
+            raise core.DiscoveryError(f"the hint {h.get('text')!r} needs an `owner`: one named person, or one role in one team, who checks it.")
+        line = f"{h['text'].strip().rstrip('.')}. To check: {h['check'].strip().rstrip('.')}. (owner: {owner.strip()})"
+        rows.append(("Open question", one_line(line, "An open question")))
+    return rows
 
 
 def write(data: dict[str, Any], out: Path) -> bool:

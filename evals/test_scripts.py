@@ -22,6 +22,7 @@ import core  # noqa: E402
 import economics  # noqa: E402
 import gate  # noqa: E402
 import handoff  # noqa: E402
+import landing_brief  # noqa: E402
 import page  # noqa: E402
 
 GROUPS = [
@@ -361,8 +362,53 @@ class Figures(unittest.TestCase):
 
 class Handoff(unittest.TestCase):
     def test_reproduces_the_acme_brief_byte_for_byte(self):
-        got = handoff.render(acme()).encode()
+        got = handoff.render(acme()).split("\n## What we know")[0].encode()
         self.assertEqual(hashlib.sha256(got).hexdigest(), "decbe39590cc57b3d47125722a8d43e445d33c8f2f525c00277b94b7937dc95f")
+
+    def test_what_we_know_gives_who_the_baseline_and_each_hint_with_its_owner(self):
+        text = handoff.render(acme())
+        know = text.split("\n## What we know\n\n")[1]
+        self.assertEqual(
+            know.splitlines(),
+            [
+                "- **Who:** Tradespeople at small trade firms who write their own quotes.",
+                "- **Evidence:** Writing a quote takes about 30 minutes. Source: Acme client brief (heard)",
+                "- **Open question:** Sending sooner may be what wins the work. "
+                "To check: compare quotes before and after the trial, by customer type. (owner: Product manager, Quoting squad)",
+                "- **Open question:** Tradespeople will accept a draft they can edit. To check: count drafts accepted in the trial. (owner: Product manager, Quoting squad)",
+            ],
+        )
+        b = landing_brief.parse(text)
+        self.assertEqual((b.evidence_grade, len(b.open_questions)), ("heard", 2))
+
+    def test_a_go_call_needs_who_and_an_owner_for_each_hint(self):
+        d = acme()
+        del d["brief"]["who"]
+        with self.assertRaisesRegex(core.DiscoveryError, "`who`"):
+            handoff.render(d)
+        for owner in (None, "To confirm", "TBC"):
+            d = acme()
+            if owner is None:
+                del d["evidence"]["hints"][0]["owner"]
+            else:
+                d["evidence"]["hints"][0]["owner"] = owner
+            with self.subTest(owner=owner), self.assertRaisesRegex(core.DiscoveryError, "owner"):
+                handoff.render(d)
+
+    def test_a_wait_or_stop_needs_no_who_or_owners(self):
+        d = acme()
+        del d["brief"]["who"]
+        for h in d["evidence"]["hints"]:
+            del h["owner"]
+        d["decision"] = {"call": "stop", "decided_by": "Head of Product, Quoting squad"}
+        d["options"][1]["chosen"] = False
+        d["options"][2]["chosen"] = True
+        self.assertIsNone(handoff.render(d))
+
+    def test_the_page_names_each_hints_owner(self):
+        h, m = page.build(acme(), acme_figures())
+        self.assertIn("To check: count drafts accepted in the trial. Owner: Product manager, Quoting squad.", h)
+        self.assertIn("To check: count drafts accepted in the trial. Owner: Product manager, Quoting squad.", m)
 
     def test_each_missing_part_blocks_it_and_is_named(self):
         for key in handoff.PARTS:
@@ -729,7 +775,8 @@ class WhereItStarts(unittest.TestCase):
         self.build(no_ai)
 
     def test_the_landing_brief_is_untouched(self):
-        self.assertEqual(hashlib.sha256(sample_run()["briefs/quote-drafting.md"]).hexdigest(), "decbe39590cc57b3d47125722a8d43e445d33c8f2f525c00277b94b7937dc95f")
+        brief = sample_run()["briefs/quote-drafting.md"].split(b"\n## What we know")[0]
+        self.assertEqual(hashlib.sha256(brief).hexdigest(), "decbe39590cc57b3d47125722a8d43e445d33c8f2f525c00277b94b7937dc95f")
 
 
 class SecondReview(unittest.TestCase):

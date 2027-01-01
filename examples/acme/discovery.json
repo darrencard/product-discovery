@@ -22,8 +22,8 @@
       {"text": "The gap holds for repeat customers and for new ones", "source": "Acme quote log, June 2026", "grade": "measured"}
     ],
     "hints": [
-      {"text": "Sending sooner may be what wins the work", "check": "compare quotes before and after the trial, by customer type"},
-      {"text": "Tradespeople will accept a draft they can edit", "check": "count drafts accepted in the trial"}
+      {"text": "Sending sooner may be what wins the work", "check": "compare quotes before and after the trial, by customer type", "owner": "Product manager, Quoting squad"},
+      {"text": "Tradespeople will accept a draft they can edit", "check": "count drafts accepted in the trial", "owner": "Product manager, Quoting squad"}
     ]
   },
   "options": [
@@ -69,6 +69,7 @@
   "assumptions": [],
   "brief": {
     "title": "Quote drafting",
+    "who": "Tradespeople at small trade firms who write their own quotes.",
     "intro": "Illustrative sample brief for Acme, an invented company.",
     "problem": "Tradespeople spend evenings writing quotes by hand, so quotes go out late and lose the job.",
     "metric": "Quote draft acceptance rate",

@@ -2,7 +2,7 @@
 
 Six ways of looking at a discovery, each taken from public work. Use them to challenge the thinking after step 2, after step 3 and before step 7.
 
-Each is a reading of a published view, and never a quote. Nobody is speaking. Name the viewpoint, not the person. No affiliation or endorsement is implied.
+Each is a reading of a published view, never a quote. Nobody is speaking. Name the viewpoint, not the person. No affiliation or endorsement is implied.
 
 | Viewpoint | Asks | Taken from |
 |---|---|---|
