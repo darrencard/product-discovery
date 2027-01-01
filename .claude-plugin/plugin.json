@@ -1,0 +1,9 @@
+{
+  "name": "product-discovery",
+  "version": "0.1.0",
+  "description": "Takes a client brief through seven discovery steps, with a question to ask at each, to a one-page proposal and a landing brief. Runs before step 00 of the Landing Loop. Every figure is worked out in code, and a named person makes every call.",
+  "author": {
+    "name": "Dacard"
+  },
+  "license": "MIT"
+}

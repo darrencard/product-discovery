@@ -1,0 +1,39 @@
+{
+  "rule": "Copied unchanged. Never edit these files here; copy them again from the commit and update this file.",
+  "sources": [
+    {
+      "repository": "https://github.com/darrencard/eval-kit",
+      "commit": "c7ad250b2a1c315837e6a61f8447ae996307c2ec",
+      "files": {
+        "scripts/vendor/evalcore.py": {
+          "from": "skills/eval-kit/scripts/evalcore.py",
+          "sha256": "2d3fb1f8fea80c55f78ececfa0d93a50b2d34cc2abda42674aebd6025179c4c1"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/darrencard/decision-record",
+      "commit": "2fd7e4c075b6d099c01cd26f7a06a868116549ab",
+      "files": {
+        "scripts/vendor/declog.py": {
+          "from": "skills/decision-record/scripts/declog.py",
+          "sha256": "c7c8ab761d18be45ab648ae4ba158b785906c5852aa167689fdab04b9598a99e"
+        }
+      }
+    },
+    {
+      "repository": "https://github.com/darrencard/product-engineering-update",
+      "commit": "3f1b69ef4ab882032037d4d64923f0ca0bb66cd8",
+      "files": {
+        "scripts/vendor/landing_brief.py": {
+          "from": "skills/landing-brief/scripts/landing_brief.py",
+          "sha256": "2d13573543c74ebe1bf001b97287287474a0ec298f34709a1bbfc643be051948"
+        },
+        "assets/vendor/template.html": {
+          "from": "skills/product-engineering-update/assets/template.html",
+          "sha256": "d74a91c15faf5dfb657c2f5fdb44cabc5eb70ddfdc0d2f297c06160dc757cffb"
+        }
+      }
+    }
+  ]
+}

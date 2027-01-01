@@ -1,0 +1,26 @@
+[project]
+name = "product-discovery"
+version = "0.1.0"
+description = "A Claude skill that takes a client brief through seven discovery steps to a one-page proposal and a landing brief the Landing Loop can read."
+license = "MIT"
+requires-python = ">=3.11"
+# Standard library only, on purpose: the scripts run inside sandboxes that cannot install packages.
+dependencies = []
+
+[tool.ruff]
+line-length = 180
+target-version = "py311"
+# Copied unchanged from other Landing Loop repos at pinned commits (VENDORED.json); linted there, never edited here.
+extend-exclude = ["skills/product-discovery/scripts/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"evals/**" = ["S101", "S108", "S603"]
+"examples/acme/sample.py" = ["S603"]
+# Long lines of markup and arguments read best whole.
+"skills/product-discovery/scripts/*" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "claim_check", "economics", "gate", "handoff", "page", "declog", "evalcore", "landing_brief"]

@@ -1,0 +1,5 @@
+segment,condition,count,rate
+repeat customers,same day,300,50
+repeat customers,later,200,35
+new customers,same day,200,30
+new customers,later,300,18

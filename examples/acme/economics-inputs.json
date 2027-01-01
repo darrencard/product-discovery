@@ -1,0 +1,12 @@
+{
+  "illustrative": true,
+  "as_of": "2026-07-20",
+  "inputs": {
+    "volume_per_month": {"value": 1000, "source": "Acme client brief"},
+    "minutes_saved": {"value": 30, "source": "Acme client brief"},
+    "check_minutes": {"value": 5, "assumption": true},
+    "hourly_cost": {"value": 60, "source": "Acme client brief"},
+    "acceptance_percent": {"value": 40, "assumption": true},
+    "ai_cost_per_attempt": {"value": 0.027, "source": "landing brief budget: 9,000 tokens at $0.000003"}
+  }
+}
