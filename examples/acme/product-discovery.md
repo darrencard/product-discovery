@@ -19,12 +19,23 @@ They asked: AI that writes the quote, sets the price and sends it, with nobody i
 | Does sending quotes sooner really win more work? | It looks that way. The gap is 17.2 points overall and still 13.2 points when similar customers are compared. That doesn't show speed is the cause. |
 | Is it worth the money? | Yes, if people accept at least 40% of drafts. It breaks even at 16.8%. |
 
+## Where it starts
+
+Writing a quote takes about 30 minutes. Source: Acme client brief (heard).
+
+| Step | Who | Handoff or check |
+|---|---|---|
+| A customer asks for a quote | Customer | None |
+| Write the quote by hand, in the evening | Tradesperson | To confirm: the brief names no check |
+| Look up each price | Tradesperson | Prices must match the price book |
+| Send the quote PDF | Tradesperson | It goes straight to the customer |
+
 ## What the evidence says
 
 **It shows**
 
-- Same-day quotes win 42% of the time and later ones win 24.8%. Source: Acme quote log, June 2026.
-- The gap holds for repeat customers and for new ones. Source: Acme quote log, June 2026.
+- Same-day quotes win 42% of the time and later ones win 24.8%. Source: Acme quote log, June 2026 (measured).
+- The gap holds for repeat customers and for new ones. Source: Acme quote log, June 2026 (measured).
 
 **It only hints at**
 
@@ -39,7 +50,7 @@ They asked: AI that writes the quote, sets the price and sends it, with nobody i
 | AI drafts, a person approves | A net 7 minutes saved on each quote | Yes, past quotes and the price book | Medium | Yes | Trial. It saves the writing time and keeps a person on every quote. |
 | AI prices and sends alone (what you asked for) | The most time saved | Not known | High | Partly | Stop. A wrong price goes straight to a customer, and looking up a price needs no AI. |
 
-Head of Product, Quoting squad made the call: trial.
+Head of Product, Quoting squad made the call: trial. After the pilot, Product manager, Quoting squad owns it.
 
 ## How it stays safe
 
@@ -50,6 +61,7 @@ Head of Product, Quoting squad made the call: trial.
 | AI never does | Set a price, give a discount, change the PDF or send a quote. |
 | Who could get worse results | Compare accepted drafts for small and large businesses, and for people who write in a second language. |
 | For counsel to confirm | When a quote becomes binding, and how long customer messages may be kept. |
+| Data it needs, and what never leaves | Each business's own past quotes and the price book. Each business owns its data, and none of it leaves Acme's systems. |
 
 ## The first test
 
@@ -67,6 +79,8 @@ After one fix, 6 of 6 cases passed. That's enough to start a trial and not proof
 ## What it costs and returns
 
 Each accepted draft costs an estimated $12.57, almost all of it checking time. The net saving is 7 minutes a quote, or 117 hours a month. That's worth money only if tradespeople use the time for paid work.
+
+Drafts for clear jobs run on a small model. Jobs with missing details go to a larger one. The 6 test cases run again whenever the model changes.
 
 **Assumed, not checked**
 

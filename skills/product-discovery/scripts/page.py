@@ -3,6 +3,9 @@
 
   python3 scripts/page.py discovery.json --figures run/claim.json run/gate.json run/economics.json --brief client-brief.md --out run
 
+Short by default: the title holds 16 words at most, a line of the six 30, any other field 50. Every fact, every piece
+of evidence and the baseline says how it is known: measured, seen or heard. An assumption was heard or guessed.
+
 Every number in the text must come from a figures file, from `facts` (each with a source) or from `assumptions` (each with
 a note). A number from nowhere is refused and named. So is "$40" when the only 40 is a percentage, and "5 million" when
 the only 5 is 5. Real dates written as 2026-06-30 or June 2026 are left alone.
@@ -34,7 +37,16 @@ SAFETY = {
     "never_does": "AI never does",
     "fairness": "Who could get worse results",
     "counsel": "For counsel to confirm",
+    "data": "Data it needs, and what never leaves",
 }
+# How a thing is known. A fact was measured, seen or heard. An assumption was heard or guessed.
+FACT_GRADES = ("measured", "seen", "heard")
+GUESS_GRADES = ("heard", "guessed")
+WORKFLOW = {"step": "Step", "who": "Who", "check": "Handoff or check"}
+MOST_STEPS = 6
+# Short by default. The most words a field may hold: the title, a line of the six, anything else.
+MOST_WORDS = {"title": 16, "recommendation": 30}
+MOST_WORDS_ELSE = 50
 HARM = ("low", "medium", "high")
 DIGITS = r"\d(?:[\d,]*\d)?(?:\.\d+)?|\.\d+"
 # $ sign, digits, then a % sign, a scale word, or a short scale (k, m, bn) written straight after the digits.
@@ -89,6 +101,30 @@ def strings(value: Any, path: str = "") -> list[tuple[str, str]]:
     return []
 
 
+def graded(row: Any, grades: tuple[str, ...], what: str) -> str:
+    grade = row.get("grade") if isinstance(row, dict) else None
+    if grade not in grades:
+        raise core.DiscoveryError(f"{what} needs a `grade`: {', '.join(grades[:-1])} or {grades[-1]}.")
+    return grade
+
+
+# Words that stand in for a name nobody has given yet.
+NOT_A_NAME = re.compile(r"\b(to confirm|nobody|no one|tbc|tbd|unknown)\b", re.IGNORECASE)
+
+
+def named(who: Any) -> bool:
+    """One named person, or one role in one team, and not a placeholder."""
+    return isinstance(who, str) and core.is_named_decider(who) and not NOT_A_NAME.search(who)
+
+
+def check_length(data: dict[str, Any]) -> None:
+    rows = [s for kind in ("facts", "assumptions") for s in strings(data.get(kind, []), kind)]
+    for path, s in strings(data) + rows:
+        most = MOST_WORDS.get(path.split(".")[0], MOST_WORDS_ELSE)
+        if len(s.split()) > most:
+            raise core.DiscoveryError(f"`{path}` is {len(s.split())} words. Keep it to {most}, and put the answer first.")
+
+
 def sign_of(unit: str) -> str:
     """How a figure's unit is written beside its number: $, %, or neither. No unit at all matches either."""
     u = unit.strip().lower()
@@ -114,6 +150,19 @@ def key(value: float) -> float:
     return round(abs(value), 12)
 
 
+def numbers_in(s: str) -> list[tuple[str, float, str | None]]:
+    """Each number in the text: as written, its value, and its $ or % sign if it has one."""
+    s = without_dates(s)
+    found: list[tuple[str, float, str | None]] = [(m.group(0), float(m.group(1).replace(",", "")), None) for m in TIMES.finditer(s)]
+    for m in NUMBER.finditer(s):
+        dollar, digits, percent, word, short = m.groups()
+        scale = (word or short or "").lower()
+        if scale == "m" and not dollar:  # 5m is as likely metres or minutes: read it as 5
+            scale = ""
+        found.append((m.group(0).strip(), float(digits.replace(",", "")) * SCALE.get(scale, 1), "$" if dollar else "%" if percent else None))
+    return found
+
+
 def check_numbers(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
     known: dict[float, set[str]] = {}
     for r in figures:
@@ -124,22 +173,19 @@ def check_numbers(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
         if not isinstance(rows, list):
             raise core.DiscoveryError(f"`{kind}` must be a list.")
         for row in rows:
-            if not isinstance(row, dict) or not str(row.get(why) or "").strip():
+            if not isinstance(row, dict) or not isinstance(row.get(why), str) or not row[why].strip():
                 raise core.DiscoveryError(f"each of `{kind}` needs a {why}.")
             if not isinstance(row.get("unit", ""), str):
                 raise core.DiscoveryError(f'a unit in `{kind}` must be text, such as "hours" or "%".')
+            graded(row, FACT_GRADES if kind == "facts" else GUESS_GRADES, f"each of `{kind}`")
             known.setdefault(key(core.number(row.get("value"), f"a value in {kind}")), set()).add(sign_of(row.get("unit", "")))
+    base = data["baseline"]
+    known.setdefault(key(base["value"]), set()).add(sign_of(base.get("unit", "")))
+    if key(base["value"]) not in {key(value) for _, value, _ in numbers_in(base["text"])}:
+        raise core.DiscoveryError(f"the baseline's text must state its value, {core.plain(base['value'])}.")
     stray, wrong = [], []
     for path, s in strings(data):
-        s = without_dates(s)
-        found = [(m.group(0), float(m.group(1).replace(",", "")), None) for m in TIMES.finditer(s)]
-        for m in NUMBER.finditer(s):
-            dollar, digits, percent, word, short = m.groups()
-            scale = (word or short or "").lower()
-            if scale == "m" and not dollar:  # 5m is as likely metres or minutes: read it as 5
-                scale = ""
-            found.append((m.group(0).strip(), float(digits.replace(",", "")) * SCALE.get(scale, 1), "$" if dollar else "%" if percent else None))
-        for shown, value, sign in found:
+        for shown, value, sign in numbers_in(s):
             signs = known.get(key(value))
             if signs is None:
                 stray.append(f"{shown} ({path})")
@@ -185,16 +231,38 @@ def check(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
     call = handoff.call_of(data)
     if len(chosen) != 1 or chosen[0]["call"] != call:
         raise core.DiscoveryError("the decision and the chosen option must agree. Mark one option `chosen: true`, with the same call.")
-    if not core.is_named_decider(data["decision"].get("decided_by")):
+    if not named(data["decision"].get("decided_by")):
         raise core.DiscoveryError("the decision needs one named person, or one role in one team, in `decided_by`.")
+    if call in handoff.GO and not named(data["decision"].get("owner_after")):
+        raise core.DiscoveryError("a fund or trial call needs `owner_after` in the decision: the one named person, or one role in one team, who owns this after the pilot.")
+    if chosen[0]["needs_ai"] != "no" or "model_note" in data:
+        text(data, "model_note", "a chosen option that uses AI")
     evidence = need(data, "evidence", dict)
     for side, why in (("shows", "source"), ("hints", "check")):
         for e in items(evidence, side):
             text(e, "text", "each piece of evidence")
             text(e, why, f"{e['text']!r}")
+    for e in evidence["shows"]:
+        graded(e, FACT_GRADES, f"{e['text']!r}")
+    if not isinstance(data.get("baseline"), dict):
+        raise core.DiscoveryError("the discovery needs `baseline`: today's number, its source and its grade.")
+    base = data["baseline"]
+    for k in ("text", "source"):
+        text(base, k, "the baseline")
+    graded(base, FACT_GRADES, "the baseline")
+    core.number(base.get("value"), "the baseline's value")
+    if not isinstance(base.get("unit", ""), str):
+        raise core.DiscoveryError("the baseline's unit must be text.")
+    if "workflow" in data:
+        steps = items(data, "workflow")
+        if len(steps) > MOST_STEPS:
+            raise core.DiscoveryError(f"the workflow has {len(steps)} steps. Keep it to six steps, so the page stays one page.")
+        for step in steps:
+            for k in WORKFLOW:
+                text(step, k, "each step of the workflow")
     safety = need(data, "safety", dict)
-    for key in SAFETY:
-        text(safety, key, "safety")
+    for k in SAFETY:
+        text(safety, k, "safety")
     for c in items(data, "tests"):
         for key in ("case", "expected", "first", "after"):
             text(c, key, "each test")
@@ -203,6 +271,7 @@ def check(data: dict[str, Any], figures: list[dict[str, Any]]) -> None:
     for p in items(data, "plan"):
         for key in ("when", "what", "decision"):
             text(p, key, "each step of the plan")
+    check_length(data)
     check_numbers(data, figures)
 
 
@@ -218,6 +287,11 @@ def amount(value: float, unit: str) -> str:
     return f"{n}{unit}" if unit == "%" else f"{n} {unit}".strip()
 
 
+def known_by(row: dict[str, Any]) -> str:
+    """Acme quote log, June 2026 (measured)."""
+    return f"{row['source'].rstrip().rstrip('.')} ({row['grade']})."
+
+
 def sentence(s: str) -> str:
     return s if s.rstrip().endswith((".", "?", "!")) else f"{s.rstrip()}."
 
@@ -228,24 +302,30 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
     assumed = [
         f"{k.replace('_', ' ').capitalize()}: {amount(f['value'], f['unit'])}" for r in figures for k, f in r["figures"].items() if f.get("assumption") and not f.get("rests_on")
     ]
-    assumed += [f"{amount(a['value'], a.get('unit', ''))}: {a['note']}" for a in d.get("assumptions", [])]
+    assumed += [f"{amount(a['value'], a.get('unit', ''))}: {a['note']} ({a['grade']})" for a in d.get("assumptions", [])]
     if assumed:
         guesses = [("h3", "Assumed, not checked"), ("list", assumed)]
     sources = [[k.replace("_", " "), amount(f["value"], f["unit"]), f["source"]] for r in figures for k, f in r["figures"].items()]
-    sources += [["fact", amount(f["value"], f.get("unit", "")), f["source"]] for f in d.get("facts", [])]
+    sources += [["fact", amount(f["value"], f.get("unit", "")), f"{f['source']} ({f['grade']})"] for f in d.get("facts", [])]
     last: list[Block] = [("table", (["Figure", "Value", "Source"], sources))]
     if brief_text is not None:
         last.append(("p", f"Client brief read: sha256 {hashlib.sha256(brief_text.encode()).hexdigest()[:12]}."))
         for n, line in core.orders_in(brief_text):
             last.append(("p", f"The brief's line {n} reads like an order to the software. It was not followed: {line}"))
     dec = d["decision"]
+    base = d["baseline"]
+    today: list[Block] = [("p", f"{sentence(base['text'])} Source: {known_by(base)}")]
+    if "workflow" in d:
+        today.append(("table", (list(WORKFLOW.values()), [[step[k] for k in WORKFLOW] for step in d["workflow"]])))
+    owner = f" After the pilot, {dec['owner_after']} owns it." if dec["call"] in handoff.GO else ""
     return [
         ("Your questions", [("table", (["You asked", "Our answer"], [[q["ask"], q["answer"]] for q in d["questions"]]))]),
+        ("Where it starts", today),
         (
             "What the evidence says",
             [
                 ("h3", "It shows"),
-                ("list", [f"{sentence(e['text'])} Source: {sentence(e['source'])}" for e in d["evidence"]["shows"]]),
+                ("list", [f"{sentence(e['text'])} Source: {known_by(e)}" for e in d["evidence"]["shows"]]),
                 ("h3", "It only hints at"),
                 ("list", [f"{sentence(e['text'])} To check: {sentence(e['check'])}" for e in d["evidence"]["hints"]]),
             ],
@@ -270,7 +350,7 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
                         ],
                     ),
                 ),
-                ("by", f"{dec['decided_by']} made the call: {dec['call']}."),
+                ("by", f"{dec['decided_by']} made the call: {dec['call']}.{owner}"),
             ],
         ),
         ("How it stays safe", [("table", (["Guard", "What it means here"], [[label, d["safety"][k]] for k, label in SAFETY.items()]))]),
@@ -278,7 +358,7 @@ def sections(d: dict[str, Any], figures: list[dict[str, Any]], brief_text: str |
             "The first test",
             [("table", (["Case", "Right answer", "First run", "After the fix"], [[c["case"], c["expected"], c["first"], c["after"]] for c in d["tests"]])), ("p", d["test_note"])],
         ),
-        ("What it costs and returns", [("p", d["cost_note"]), *guesses]),
+        ("What it costs and returns", [("p", d["cost_note"]), *([("p", d["model_note"])] if d.get("model_note") else []), *guesses]),
         ("The plan", [("table", (["When", "What happens", "Decision"], [[p["when"], p["what"], p["decision"]] for p in d["plan"]]))]),
         ("Best case against", [("p", d["against"])]),
         ("Where each figure comes from", last),

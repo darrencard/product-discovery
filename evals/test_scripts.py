@@ -444,7 +444,7 @@ class Page(unittest.TestCase):
     def test_an_assumption_is_allowed_and_marked(self):
         def change(d):
             d["against"] = "It could save 4,321 hours."
-            d["assumptions"].append({"value": 4321, "unit": "hours", "note": "a guess"})
+            d["assumptions"].append({"value": 4321, "unit": "hours", "note": "a guess", "grade": "guessed"})
 
         h, _ = self.check(change)
         self.assertIn("a guess", h)
@@ -472,7 +472,7 @@ class Page(unittest.TestCase):
 
     def test_units_and_sentences_read_as_written(self):
         self.assertEqual([page.amount(40, "%"), page.amount(1234.5, "$"), page.amount(60, "$ an hour"), page.amount(7, "minutes")], ["40%", "$1,234.5", "$60 an hour", "7 minutes"])
-        self.assertIn("win 24.8%. Source: Acme quote log, June 2026.", self.check()[1])
+        self.assertIn("win 24.8%. Source: Acme quote log, June 2026 (measured).", self.check()[1])
 
     def test_two_options_are_not_enough(self):
         def two(d):
@@ -530,7 +530,7 @@ class Page(unittest.TestCase):
 
     def test_a_fact_backs_its_own_number_and_no_other(self):
         def fact(d, said):
-            d["facts"].append({"value": 4321.4, "unit": "hours", "source": "timesheet"})
+            d["facts"].append({"value": 4321.4, "unit": "hours", "source": "timesheet", "grade": "seen"})
             d["against"] = f"It could save {said} hours."
 
         self.check(lambda d: fact(d, "4,321.4"))
@@ -556,8 +556,8 @@ class Page(unittest.TestCase):
 
     def test_real_dates_and_sourced_scales_are_allowed(self):
         def change(d):
-            d["facts"].append({"value": 5000000, "unit": "$", "source": "board pack"})
-            d["facts"].append({"value": 2500, "source": "quote log"})
+            d["facts"].append({"value": 5000000, "unit": "$", "source": "board pack", "grade": "seen"})
+            d["facts"].append({"value": 2500, "source": "quote log", "grade": "measured"})
             d["against"] = "By 2026-11-15, or in June 2026, $5 million or $5m is at stake across 2,500 quotes, 2.5k for short, on a 6m cable. Accepting 40% costs $12.57 a draft."
 
         self.check(change)
@@ -604,7 +604,7 @@ class Page(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(core.DiscoveryError, "figures file"):
                 page.build(acme(), figs)
         with self.assertRaisesRegex(core.DiscoveryError, "unit"):
-            self.check(lambda d: d["facts"].append({"value": 5, "unit": 5, "source": "s"}))
+            self.check(lambda d: d["facts"].append({"value": 5, "unit": 5, "source": "s", "grade": "seen"}))
 
     def test_no_status_words_of_another_skill(self):
         with self.assertRaises(core.DiscoveryError):
@@ -618,6 +618,376 @@ class Page(unittest.TestCase):
     def test_no_type_under_12px(self):
         h, _ = self.check()
         self.assertFalse(page.small_sizes(h))
+
+
+class Grades(unittest.TestCase):
+    """Every piece of evidence says how it is known: measured, seen, heard or guessed."""
+
+    def build(self, change):
+        d = acme()
+        change(d)
+        return page.build(d, acme_figures())
+
+    def test_a_fact_with_no_grade_is_refused(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "measured, seen or heard"):
+            self.build(lambda d: d["facts"].append({"value": 5, "unit": "hours", "source": "timesheet"}))
+
+    def test_an_assumption_with_no_grade_is_refused(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "heard or guessed"):
+            self.build(lambda d: d["assumptions"].append({"value": 5, "unit": "hours", "note": "a guess"}))
+
+    def test_a_fact_cannot_be_guessed_and_an_assumption_cannot_be_measured(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "measured, seen or heard"):
+            self.build(lambda d: d["facts"].append({"value": 5, "unit": "hours", "source": "timesheet", "grade": "guessed"}))
+        with self.assertRaisesRegex(core.DiscoveryError, "heard or guessed"):
+            self.build(lambda d: d["assumptions"].append({"value": 5, "unit": "hours", "note": "a guess", "grade": "measured"}))
+
+    def test_what_the_evidence_shows_needs_a_grade(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "measured, seen or heard"):
+            self.build(lambda d: d["evidence"]["shows"][0].pop("grade"))
+
+    def test_grades_are_printed_on_both_pages(self):
+        def change(d):
+            d["facts"].append({"value": 5, "unit": "hours", "source": "timesheet", "grade": "seen"})
+            d["assumptions"].append({"value": 9, "unit": "hours", "note": "the owner's estimate", "grade": "heard"})
+
+        for text in self.build(change):
+            for said in ("Acme quote log, June 2026 (measured)", "timesheet (seen)", "the owner's estimate (heard)"):
+                self.assertIn(said.replace("'", "&#x27;") if text.startswith("<!DOCTYPE") else said, text)
+
+
+class WhereItStarts(unittest.TestCase):
+    """The baseline, the workflow, the data line and the owner after the pilot."""
+
+    def build(self, change=lambda d: None):
+        d = acme()
+        change(d)
+        return page.build(d, acme_figures())
+
+    def test_the_baseline_is_on_the_page_with_its_source_and_grade(self):
+        for text in self.build():
+            self.assertIn("Writing a quote takes about 30 minutes. Source: Acme client brief (heard).", text)
+
+    def test_no_baseline_is_refused(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "baseline"):
+            self.build(lambda d: d.pop("baseline"))
+        for key in ("text", "source", "grade", "value"):
+            with self.subTest(key), self.assertRaisesRegex(core.DiscoveryError, "baseline"):
+                self.build(lambda d, key=key: d["baseline"].pop(key))
+
+    def test_the_baseline_backs_its_own_number(self):
+        self.build(lambda d: d.update(against=d["against"] + " Today it takes 30 minutes."))
+        with self.assertRaisesRegex(core.DiscoveryError, "state its value, 30"):
+            self.build(lambda d: d["baseline"].update(text="Writing a quote takes about 31 minutes"))
+
+    def test_the_workflow_is_a_short_table_or_left_out(self):
+        h, m = self.build()
+        self.assertIn("Handoff or check", h)
+        self.assertIn("| Step | Who | Handoff or check |", m)
+        h, _ = self.build(lambda d: d.pop("workflow"))
+        self.assertNotIn("Handoff or check", h)
+        with self.assertRaisesRegex(core.DiscoveryError, "six steps"):
+            self.build(lambda d: d.update(workflow=d["workflow"] * 2))
+        with self.assertRaisesRegex(core.DiscoveryError, "workflow"):
+            self.build(lambda d: d["workflow"][0].pop("who"))
+
+    def test_the_data_line_is_required_and_shown(self):
+        h, _ = self.build()
+        self.assertIn("Data it needs, and what never leaves", h)
+        with self.assertRaisesRegex(core.DiscoveryError, "data"):
+            self.build(lambda d: d["safety"].pop("data"))
+
+    def test_a_go_needs_a_named_owner_after_the_pilot(self):
+        for text in self.build():
+            self.assertIn("After the pilot, Product manager, Quoting squad owns it.", text)
+        for who in (None, "", "the team", "leadership"):
+            with self.subTest(who), self.assertRaisesRegex(core.DiscoveryError, "after the pilot"):
+                self.build(lambda d, who=who: d["decision"].update(owner_after=who))
+
+    def test_a_stop_needs_no_owner_after_the_pilot(self):
+        def stop(d):
+            d["decision"] = {"call": "stop", "decided_by": "Head of Product, Quoting squad", "owner_after": "Product manager, Quoting squad"}
+            d["options"][1]["chosen"] = False
+            d["options"][2]["chosen"] = True
+
+        h, _ = self.build(stop)
+        self.assertNotIn("After the pilot", h)
+
+    def test_an_ai_option_says_which_model_does_which_work(self):
+        for text in self.build():
+            self.assertIn("a small model", text)
+        with self.assertRaisesRegex(core.DiscoveryError, "model_note"):
+            self.build(lambda d: d.pop("model_note"))
+
+        def no_ai(d):
+            d.pop("model_note")
+            d["decision"]["call"] = "wait"
+            d["options"][1]["chosen"] = False
+            d["options"][0]["chosen"] = True
+
+        self.build(no_ai)
+
+    def test_the_landing_brief_is_untouched(self):
+        self.assertEqual(hashlib.sha256(sample_run()["briefs/quote-drafting.md"]).hexdigest(), "decbe39590cc57b3d47125722a8d43e445d33c8f2f525c00277b94b7937dc95f")
+
+
+class SecondReview(unittest.TestCase):
+    """What a second reader's planted mistakes slipped past."""
+
+    def build(self, change=lambda d: None):
+        d = acme()
+        change(d)
+        return page.build(d, acme_figures())
+
+    def skill(self):
+        return (SKILL / "SKILL.md").read_text()
+
+    def test_an_assumption_cannot_be_seen(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "heard or guessed"):
+            self.build(lambda d: d["assumptions"].append({"value": 5, "unit": "hours", "note": "n", "grade": "seen"}))
+
+    def test_six_workflow_steps_pass_and_seven_do_not(self):
+        self.build(lambda d: d.update(workflow=(d["workflow"] * 2)[:6]))
+        with self.assertRaisesRegex(core.DiscoveryError, "six steps"):
+            self.build(lambda d: d.update(workflow=(d["workflow"] * 2)[:7]))
+
+    def test_a_fund_call_needs_an_owner_too(self):
+        def fund(d):
+            d["decision"]["call"] = d["options"][1]["call"] = "fund"
+            d["decision"].pop("owner_after")
+
+        with self.assertRaisesRegex(core.DiscoveryError, "after the pilot"):
+            self.build(fund)
+
+    def test_an_option_that_partly_uses_ai_needs_the_model_note(self):
+        def partly(d):
+            d.pop("model_note")
+            d["options"][1]["needs_ai"] = "partly"
+
+        with self.assertRaisesRegex(core.DiscoveryError, "model_note"):
+            self.build(partly)
+
+    def test_every_piece_of_evidence_needs_a_grade_not_just_the_first(self):
+        with self.assertRaisesRegex(core.DiscoveryError, "measured, seen or heard"):
+            self.build(lambda d: d["evidence"]["shows"][1].pop("grade"))
+
+    def test_the_baseline_is_a_fact_so_measured_passes_and_guessed_does_not(self):
+        self.build(lambda d: d["baseline"].update(grade="measured"))
+        with self.assertRaisesRegex(core.DiscoveryError, "measured, seen or heard"):
+            self.build(lambda d: d["baseline"].update(grade="guessed"))
+
+    def test_the_baseline_backs_a_number_nothing_else_does(self):
+        h, _ = self.build(lambda d: d["baseline"].update(value=37, text="Writing a quote takes about 37 minutes"))
+        self.assertIn("about 37 minutes", h)
+
+    def test_the_baselines_text_must_state_its_value(self):
+        for text in ("Writing a quote takes about 30 minutes", "Quotes are slow"):
+            with self.subTest(text), self.assertRaisesRegex(core.DiscoveryError, "baseline's text must state its value"):
+                self.build(lambda d, text=text: d["baseline"].update(value=999, text=text))
+
+    def test_no_baseline_is_refused_in_one_plain_sentence(self):
+        with self.assertRaises(core.DiscoveryError) as e:
+            self.build(lambda d: d.pop("baseline"))
+        self.assertEqual(str(e.exception), "the discovery needs `baseline`: today's number, its source and its grade.")
+
+    def test_the_owner_printed_is_the_owner_not_the_decider(self):
+        _, m = self.build(lambda d: d["decision"].update(owner_after="Ops lead, Support team"))
+        self.assertIn("Head of Product, Quoting squad made the call: trial. After the pilot, Ops lead, Support team owns it.", m)
+
+    def test_a_placeholder_is_not_an_owner_or_a_decider(self):
+        for who in ("To confirm", "Nobody yet", "TBC", True, 7):
+            for key in ("owner_after", "decided_by"):
+                with self.subTest(who=who, key=key), self.assertRaises(core.DiscoveryError):
+                    self.build(lambda d, who=who, key=key: d["decision"].update({key: who}))
+
+    def test_a_model_note_of_the_wrong_kind_is_refused_even_with_no_ai(self):
+        def no_ai(d):
+            d["model_note"] = ["x"]
+            d["decision"] = {"call": "wait", "decided_by": "Head of Product, Quoting squad"}
+            d["options"][1]["chosen"] = False
+            d["options"][0]["chosen"] = True
+
+        with self.assertRaisesRegex(core.DiscoveryError, "model_note"):
+            self.build(no_ai)
+
+    def test_facts_and_assumptions_keep_to_the_word_limit_and_are_text(self):
+        long = " ".join(["word"] * 51)
+        with self.assertRaisesRegex(core.DiscoveryError, r"`assumptions\[1\].note` is 51 words"):
+            self.build(lambda d: d["assumptions"].append({"value": 5, "unit": "hours", "note": long, "grade": "guessed"}))
+        with self.assertRaisesRegex(core.DiscoveryError, r"`facts\[1\].source` is 51 words"):
+            self.build(lambda d: d["facts"].append({"value": 5, "unit": "hours", "source": long, "grade": "seen"}))
+        with self.assertRaisesRegex(core.DiscoveryError, "needs a source"):
+            self.build(lambda d: d["facts"].append({"value": 5, "unit": "hours", "source": 7, "grade": "seen"}))
+
+    def test_the_sample_names_the_customer_as_the_one_who_asks(self):
+        self.assertIn("| A customer asks for a quote | Customer | None |", sample_run()["product-discovery.md"].decode())
+
+    def test_the_skill_states_the_limits_the_page_enforces(self):
+        text = self.skill()
+        self.assertEqual((page.MOST_WORDS["title"], page.MOST_WORDS["recommendation"], page.MOST_WORDS_ELSE, page.MOST_STEPS), (16, 30, 50, 6))
+        self.assertIn("A title is 16 words at most, a line of the six is 30, and any other field is 50.", text)
+        self.assertIn("Six steps at most.", text)
+        for grade in ("**measured**", "**seen**", "**heard**", "**guessed**"):
+            self.assertIn(grade, text)
+
+    def test_the_skill_asks_for_what_the_page_requires(self):
+        text = self.skill()
+        self.assertIn("what never leaves the client's systems", text.split("### 4. Safety")[1].split("### 5.")[0])
+        self.assertIn("who owns this after the pilot", text.split("### 7. Decide")[1].split("## Second opinions")[0])
+        self.assertIn("Write the baseline: today's number, where it comes from, and its grade.", text.split("### 1. Goal")[1].split("### 2.")[0])
+        self.assertIn("An input marked as an assumption in the cost file prints as an assumption, with no grade.", text)
+
+    def test_the_hour_has_no_gaps_or_overlaps_and_the_rules_are_whole(self):
+        text = (SKILL / "references/sixty-minutes.md").read_text()
+        spans = []
+        for line in text.splitlines():
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) == 2 and " to " in cells[0] and cells[0][0].isdigit():
+                spans.append(tuple(int(x) for x in cells[0].split(" to ")))
+        self.assertEqual(spans[0][0], 0)
+        self.assertEqual([a for a, _ in spans[1:]], [b for _, b in spans[:-1]])
+        lines = text.splitlines()
+        self.assertIn("- No more than 20 minutes on Open, Goal and Evidence. Proving the problem is the easy part.", lines)
+        self.assertIn("- At least 15 minutes on Build and test, Cost and Decide. That is where the answer comes from.", lines)
+
+    def test_viewpoints_name_the_view_not_the_person(self):
+        self.assertIn("Name the viewpoint, not the person.", (SKILL / "references/viewpoints.md").read_text())
+
+
+class Brevity(unittest.TestCase):
+    """Short by default: the page refuses a field that runs on, and the skill's own files keep to the rule."""
+
+    def build(self, change):
+        d = acme()
+        change(d)
+        return page.build(d, acme_figures())
+
+    def test_a_field_that_runs_on_is_refused_and_named(self):
+        long = " ".join(["word"] * 51)
+        for name, change, said in (
+            ("against", lambda d: d.update(against=long), "`against` is 51 words. Keep it to 50"),
+            ("title", lambda d: d.update(title=" ".join(["word"] * 17)), "`title` is 17 words. Keep it to 16"),
+            ("a line of the six", lambda d: d["recommendation"].update(next=" ".join(["word"] * 31)), "`recommendation.next` is 31 words. Keep it to 30"),
+            ("a table cell", lambda d: d["options"][0].update(why=long), r"`options\[1\].why` is 51 words"),
+        ):
+            with self.subTest(name), self.assertRaisesRegex(core.DiscoveryError, said):
+                self.build(change)
+
+    def test_a_field_at_the_limit_is_allowed(self):
+        self.build(lambda d: d.update(against=" ".join(["word"] * 50), title=" ".join(["word"] * 16)))
+
+    def test_the_skill_tells_the_model_to_write_short_without_being_asked(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("## How to write, every time", text)
+        for rule in ("Answer first", "One idea to a line", "150 words", "120 words", "100 words"):
+            self.assertIn(rule, text)
+
+    def test_no_file_a_person_reads_runs_on(self):
+        for path in [ROOT / "README.md", ROOT / "CHANGELOG.md", *SKILL.rglob("*.md"), *(ROOT / "examples/acme").rglob("*.md")]:
+            text = path.read_text()
+            with self.subTest(path.name):
+                self.assertNotIn("\u2014", text)
+                for block in text.split("\n\n"):
+                    for line in block.splitlines():
+                        if not line.startswith(("|", "description:", "```", "python3 ")):
+                            self.assertLessEqual(len(line.split()), 60, line[:60])
+
+
+class Questions(unittest.TestCase):
+    STEPS = ["Open", "1. Goal", "2. Evidence", "3. Use case", "4. Safety", "5. Build and test", "6. Cost", "7. Decide", "Close"]
+
+    def rows(self):
+        text = (SKILL / "references/questions.md").read_text()
+        table = text.split("## At each step")[1].split("##")[0]
+        return [[c.strip() for c in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("|") and "---" not in line][1:]
+
+    def test_each_step_has_one_primary_and_one_backup(self):
+        rows = self.rows()
+        self.assertEqual([(r[0], r[1]) for r in rows], [(s, kind) for s in self.STEPS for kind in ("Primary", "Backup")])
+        for r in rows:
+            with self.subTest(r[2]):
+                self.assertEqual(len(r), 5)
+                self.assertTrue(all(r), r)
+                self.assertTrue(r[2].endswith(("?", ".")))
+
+    def test_intake_has_eight_questions_on_work_data_and_ownership(self):
+        text = (SKILL / "references/questions.md").read_text().split("## At each step")[0]
+        asked = [line for line in text.splitlines() if line[:2] in {f"{n}." for n in range(1, 10)}]
+        self.assertEqual(len(asked), 8)
+        for said in ("Where did it change hands, and who checked it?", "where does it come from?", "what must never leave your systems?", "who owns this after the pilot?"):
+            self.assertIn(said, text)
+
+    def test_the_list_is_a_guide_not_a_script(self):
+        for path in ("SKILL.md", "references/questions.md"):
+            text = (SKILL / path).read_text()
+            with self.subTest(path):
+                self.assertIn("a guide, not a script", text)
+                self.assertIn("already answers", text)
+
+    def test_the_hour_protects_the_test_the_cost_and_the_call(self):
+        text = (SKILL / "references/sixty-minutes.md").read_text()
+        spans = {}
+        for line in text.splitlines():
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) == 2 and " to " in cells[0] and cells[0][0].isdigit():
+                a, b = (int(x) for x in cells[0].split(" to "))
+                spans[cells[1].split(".")[0]] = (a, b)
+        self.assertLessEqual(spans["2"][1], 20)
+        self.assertGreaterEqual(spans["7"][1] - spans["5"][0], 15)
+        self.assertEqual(max(b for _, b in spans.values()), 60)
+        self.assertIn("No more than 20 minutes", text)
+        self.assertIn("At least 15 minutes", text)
+
+    def test_the_first_test_cases_are_the_clients_own_good_and_bad_examples(self):
+        step = (SKILL / "SKILL.md").read_text().split("### 5. Build and test")[1].split("### 6.")[0]
+        self.assertIn("one good result and one bad one", step)
+        self.assertLess(step.index("one good result and one bad one"), step.index("at least six"))
+
+    def test_second_hand_evidence_and_made_up_users_are_named(self):
+        text = (SKILL / "SKILL.md").read_text()
+        self.assertIn("second-hand", text)
+        self.assertIn("never evidence", text)
+        self.assertIn("second-hand", (ROOT / "README.md").read_text())
+
+    def test_the_cost_step_asks_which_model_does_which_work(self):
+        step = (SKILL / "SKILL.md").read_text().split("### 6. Cost")[1].split("### 7.")[0]
+        self.assertIn("small model", step)
+        self.assertIn("run the tests again", step)
+
+
+class Viewpoints(unittest.TestCase):
+    SOURCES = (
+        "https://www.svpg.com/strong-opinions-loosely-held/",
+        "https://www.producttalk.org/ladder-of-evidence/",
+        "https://academy.openai.com/public/clubs/champions-ecqup/resources/team-use-case-brainstorm-playbook-2025-09-15",
+        "https://openai.com/index/forward-deployed-engineering-means/",
+        "https://itamargilad.com/code-first-discovery/",
+        "https://www.nngroup.com/articles/synthetic-users-vs-human-respondents/",
+    )
+
+    def test_six_viewpoints_each_with_a_question_and_a_public_source(self):
+        text = (SKILL / "references/viewpoints.md").read_text()
+        rows = [[c.strip() for c in line.strip("|").split("|")] for line in text.splitlines() if line.startswith("|") and "---" not in line][1:]
+        self.assertEqual(len(rows), 6)
+        for r, url in zip(rows, self.SOURCES, strict=True):
+            with self.subTest(r[0]):
+                self.assertEqual(len(r), 3)
+                self.assertTrue(r[1].endswith("?"))
+                self.assertIn(f"({url})", r[2])
+        self.assertEqual(text.count("](http"), 6)
+
+    def test_they_are_readings_not_quotes_and_nobody_is_impersonated(self):
+        text = (SKILL / "references/viewpoints.md").read_text()
+        self.assertIn("No affiliation or endorsement", text)
+        self.assertIn("never a quote", text)
+        for path in ("SKILL.md", "references/viewpoints.md"):
+            self.assertNotRegex((SKILL / path).read_text(), r"(?i)would say|speaking as|in the voice of")
+
+    def test_the_skill_asks_for_them_at_three_points_and_keeps_them_short(self):
+        text = (SKILL / "SKILL.md").read_text()
+        part = text.split("## Second opinions")[1].split("\n## ")[0]
+        for said in ("after step 2", "after step 3", "before step 7", "three lines", "20 words", "references/viewpoints.md", "The user still makes the call"):
+            self.assertIn(said, part)
 
 
 class Instructions(unittest.TestCase):

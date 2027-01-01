@@ -6,4 +6,15 @@
 - Live mode: one question for the room at each step, what to listen for, and what to assume if nobody answers.
 - Five scripts: `claim_check.py`, `gate.py`, `economics.py`, `page.py` and `handoff.py`. The 95% range and check words are eval-kit's own code, the named-decider rule is decision-record's, and the brief parser and page template are the Leader Report's, each copied unchanged at a pinned commit.
 - The Acme sample ends in the landing brief the rest of the loop's samples use, byte for byte.
-- Reviewed before release by a second reader who planted 27 mistakes in the scripts. The tests caught 11. Every finding is fixed and every planted mistake is now caught: a blank source is refused, a backwards claim is said first, "$40" no longer passes on a 40% figure, the Markdown page keeps text as text, and the tests run on a fresh clone.
+- Reviewed before release by a second reader who planted 27 mistakes in the scripts. The tests caught 11.
+- Every finding is fixed, and every one of those mistakes is now caught.
+- A blank source is refused. A backwards claim is said first. "$40" no longer passes on a 40% figure.
+- The Markdown page keeps text as text, and the tests run on a fresh clone.
+- New question set: one primary and one backup for each step. It asks about the last real case, the data, and who owns it after the pilot. It is a guide, not a script.
+- Every fact, every piece of evidence and the baseline carries a grade: measured, seen or heard. An assumption is heard or guessed. The page prints it.
+- The page adds today's baseline, a short workflow table, a data line, the owner after the pilot, and which work goes to a small model.
+- The client's own good and bad examples are the first two test cases.
+- Six second opinions from public work, used at three points. Readings, not quotes.
+- Short by default: the skill writes answer first with a word limit on every step, and the page refuses a field that runs on.
+- A second reader planted 32 more mistakes in the new rules. The tests caught 15. Each miss now has a test.
+- A placeholder such as "to confirm" is not an owner. The baseline's text must state its own number.

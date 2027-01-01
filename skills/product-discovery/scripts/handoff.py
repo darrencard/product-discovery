@@ -29,6 +29,8 @@ PARTS = {
     "line": "The line",
     "decides": "Decides the next step",
 }
+# The calls that go ahead, and so lead to a landing brief.
+GO = ("fund", "trial")
 
 
 def call_of(data: dict[str, Any]) -> str:
@@ -41,7 +43,7 @@ def call_of(data: dict[str, Any]) -> str:
 
 def render(data: dict[str, Any]) -> str | None:
     """The brief's text, or None when the call is to wait or stop."""
-    if call_of(data) not in ("fund", "trial"):
+    if call_of(data) not in GO:
         return None
     brief = data.get("brief")
     if not isinstance(brief, dict):
